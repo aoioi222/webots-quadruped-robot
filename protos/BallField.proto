@@ -1,0 +1,82 @@
+#VRML_SIM R2025a utf8
+# template language: javascript
+
+PROTO BallField [
+  field SFVec3f translation 0 0 0
+  field SFRotation rotation 0 0 1 0
+] {
+  %<
+    function jitter(i, j, seed) {
+      const v = Math.sin((i + 1) * 127.1 + (j + 1) * 311.7 + seed * 74.7) * 43758.5453;
+      return (v - Math.floor(v) - 0.5) * 0.018;
+    }
+    const walls = [
+      [0, -0.615, 1.25, 0.02], [0, 0.615, 1.25, 0.02],
+      [-0.615, 0, 0.02, 1.21], [0.615, 0, 0.02, 1.21]
+    ];
+  >%
+  Pose {
+    translation IS translation
+    rotation IS rotation
+    children [
+      Solid {
+        translation 0 0 -0.005
+        name "ball field floor"
+        contactMaterial "rough_terrain"
+        children [
+          Shape {
+            appearance PBRAppearance { baseColor 0.35 0.38 0.32 roughness 1 metalness 0 }
+            geometry DEF BALL_FIELD_FLOOR Box { size 1.25 1.25 0.02 }
+          }
+        ]
+        boundingObject USE BALL_FIELD_FLOOR
+        locked TRUE
+      }
+      %< for (let w = 0; w < walls.length; ++w) {
+        const [x, y, sx, sy] = walls[w];
+      >%
+        Solid {
+          translation %<= x >% %<= y >% 0.105
+          name "ball field fence %<= w >%"
+          contactMaterial "rough_terrain"
+          children [
+            Shape {
+              appearance PBRAppearance { baseColor 0.22 0.42 0.17 roughness 1 metalness 0 }
+              geometry DEF BALL_FIELD_WALL_%<= w >% Box { size %<= sx >% %<= sy >% 0.2 }
+            }
+          ]
+          boundingObject USE BALL_FIELD_WALL_%<= w >%
+          locked TRUE
+        }
+      %< } >%
+      %< for (let i = 0; i < 40; ++i) { >%
+        %< for (let j = 0; j < 20; ++j) {
+          const x = (i % 8 - 3.5) * 0.13 + jitter(i, j, 0);
+          const y = (Math.floor(i / 8) - 2) * 0.18 + jitter(i, j, 1);
+          const z = 0.25 + j * 0.045;
+        >%
+          Solid {
+            translation %<= x >% %<= y >% %<= z >%
+            name "field ball %<= i >%-%<= j >%"
+            contactMaterial "rough_terrain"
+            children [
+              Shape {
+                %< if (i === 0 && j === 0) { >%
+                  appearance DEF FIELD_BALL_APPEARANCE PBRAppearance {
+                    baseColor 0.72 0.48 0.21 roughness 0.75 metalness 0
+                  }
+                  geometry DEF FIELD_BALL_SHAPE Sphere { radius 0.02 subdivision 2 }
+                %< } else { >%
+                  appearance USE FIELD_BALL_APPEARANCE
+                  geometry USE FIELD_BALL_SHAPE
+                %< } >%
+              }
+            ]
+            boundingObject USE FIELD_BALL_SHAPE
+            physics Physics { density -1 mass 0.01 }
+          }
+        %< } >%
+      %< } >%
+    ]
+  }
+}

@@ -9,3 +9,4 @@ typedef struct { int unused; } I2C_HandleTypeDef;
 typedef struct { int unused; } UART_HandleTypeDef;
 
 #endif
+

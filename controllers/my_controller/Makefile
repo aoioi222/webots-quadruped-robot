@@ -2,6 +2,7 @@
 # in this directory are kept for reference.
 HAL_ROBOT_DIR ?= ../../../HAL/RCS_Template_F407/RCS/user/robot
 HAL_MODULES = robot_task.c robot_state.c Foot_structure.c bezier_foot_tra.c \
+              Motor/edulite05_limits.c \
               body_control.c RCS_PIDctrl.c gravity_comp.c \
               Calculate/Inverse_kinematics_calculate.c \
               Calculate/Forward_kinematics_calculate.c \
@@ -14,7 +15,7 @@ C_SOURCES = hal_webots/webots_platform.c hal_webots/virtual_sbus.c \
             hal_webots/webots_ik_checks.c $(HAL_SOURCES)
 INCLUDE = -I"$(HAL_ROBOT_DIR)" -I"$(HAL_ROBOT_DIR)/Calculate" \
           -I"$(HAL_ROBOT_DIR)/gait_controller" -I"$(HAL_ROBOT_DIR)/remote_controller" \
-          -I"$(HAL_ROBOT_DIR)/IMU" -Ihal_webots
+          -I"$(HAL_ROBOT_DIR)/IMU" -I"$(HAL_ROBOT_DIR)/Motor" -Ihal_webots
 CFLAGS += -include hal_webots/quadruped_v11_1_config.h
 override BUILD_DIR = build_hal
 NO_FAT_BINARY = 1

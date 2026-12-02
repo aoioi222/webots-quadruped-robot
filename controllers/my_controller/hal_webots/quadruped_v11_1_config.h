@@ -4,6 +4,7 @@
 #include <robot_config.h>
 
 #define LEG_SAGITTAL_X_SIGN 1.0f
+#define WEBOTS_BODY_HEIGHT_CONTROL 1
 
 #undef HIP_ABD_LENGTH
 #undef THIGH_LENGTH
@@ -80,6 +81,12 @@
 #define WHEEL_CONTACT_MAX_WARP_M 0.012f
 #define WEBOTS_WHEEL_CONTACT_HOLD_S 0.040
 
+/* 减少起伏路面反复切换支撑时的调平积分累积。 */
+#undef WHEEL_LEVEL_ROLL_KI
+#define WHEEL_LEVEL_ROLL_KI 0.0f
+#undef WHEEL_LEVEL_PITCH_KI
+#define WHEEL_LEVEL_PITCH_KI 0.0f
+
 #undef RC_MAX_VEL_X
 #undef RC_MAX_VEL_Y
 #undef RC_MAX_VEL_YAW
@@ -87,11 +94,19 @@
 #define RC_MAX_VEL_Y 0.075f
 #define RC_MAX_VEL_YAW 0.30f
 
-#define WEBOTS_EL05_RATED_TORQUE_NM 1.8
-#define WEBOTS_EL05_PEAK_TORQUE_NM 6.0
-#define WEBOTS_EL05_RATED_SPEED_RAD_S 10.472
-#define WEBOTS_EL05_FREE_SPEED_RAD_S 45.029
-#define WEBOTS_EL05_PEAK_DURATION_S 0.50
+/* 保留轮胎离地余量，减少对角步态摆动时的蹭地。 */
+#undef TROT_STEP_HEIGHT
+#undef TROT_MAX_STEP_X
+#define TROT_STEP_HEIGHT 0.028f
+#define TROT_MAX_STEP_X 0.060f
+
+/* 仿真沿用已验证的跳跃关键帧与时间。 */
+#undef JUMP_PUSH_OFF_DUR
+#undef JUMP_PUSH_KNEE_DEG
+#undef JUMP_AERIAL_KNEE_DEG
+#define JUMP_PUSH_OFF_DUR 0.090f
+#define JUMP_PUSH_KNEE_DEG 35.1f
+#define JUMP_AERIAL_KNEE_DEG 119.0f
 
 #define WEBOTS_H6215_RATED_TORQUE_NM 1.0
 #define WEBOTS_H6215_PEAK_TORQUE_NM 2.0
@@ -102,3 +117,4 @@
 #define WEBOTS_TURN_SUPPORT_TORQUE_FRACTION 0.95
 
 #endif
+

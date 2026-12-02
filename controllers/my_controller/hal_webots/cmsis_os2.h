@@ -12,3 +12,4 @@ osStatus_t osDelay(uint32_t ticks);
 _Noreturn void osThreadExit(void);
 
 #endif
+

@@ -18,6 +18,8 @@
 #include "Wheel_mode_contrl.h"
 #include "gait_controller.h"
 #include "body_control.h"
+#include "edulite05_limits.h"
+#include "joint_command.h"
 #include "jump_controller.h"
 #include "virtual_sbus.h"
 #include "Inverse_kinematics_calculate.h"
@@ -34,6 +36,8 @@ static WbDeviceTag imu;
 static WbDeviceTag joints[LEG_COUNT][AXIS_COUNT];
 static WbDeviceTag wheels[WHEEL_COUNT];
 static WbDeviceTag joint_sensors[LEG_COUNT][AXIS_COUNT];
+static float joint_reference[LEG_COUNT][AXIS_COUNT];
+static bool joint_reference_initialized;
 static WbDeviceTag wheel_sensors[WHEEL_COUNT];
 
 typedef struct
@@ -51,15 +55,14 @@ typedef struct
     double burst_credit;
 } MotorLoad;
 
-static const MotorLimits leg_motor_limits = {
-    WEBOTS_EL05_RATED_TORQUE_NM, WEBOTS_EL05_PEAK_TORQUE_NM,
-    WEBOTS_EL05_RATED_SPEED_RAD_S, WEBOTS_EL05_FREE_SPEED_RAD_S, WEBOTS_EL05_PEAK_DURATION_S,
-};
 static const MotorLimits wheel_motor_limits = {
     WEBOTS_H6215_RATED_TORQUE_NM, WEBOTS_H6215_PEAK_TORQUE_NM,
     WEBOTS_H6215_RATED_SPEED_RAD_S, WEBOTS_H6215_FREE_SPEED_RAD_S, WEBOTS_H6215_PEAK_DURATION_S,
 };
-static MotorLoad joint_load[LEG_COUNT][AXIS_COUNT];
+static struct {
+    double position;
+    EduLite05LimitState_t limit;
+} joint_load[LEG_COUNT][AXIS_COUNT];
 static MotorLoad wheel_load[WHEEL_COUNT];
 
 static const char *const leg_suffix[LEG_COUNT] = {
@@ -92,7 +95,10 @@ static const int joint_sign[LEG_COUNT][AXIS_COUNT] = {
     [LEG_R_B] = { 1,  1, -1},
     [LEG_L_B] = { 1, -1,  1},
 };
-static bool jump_profile;
+static const double stance_position_kp = 24.0;
+static const double trot_swing_position_kp = 48.0;
+static const double jump_position_kp = 80.0;
+static double leg_position_kp[LEG_COUNT];
 static bool smoke_test;
 static WebotsScenario scenario;
 static bool smoke_ik_passed;
@@ -229,7 +235,7 @@ static double wheel_turn_torque_limit(void)
     if (wb_robot_get_time() >= wheel_turn_limit_until)
         return INFINITY;
 
-    double hip_torque = leg_motor_limits.peak_torque;
+    double hip_torque = EDULITE05_PEAK_TORQUE_NM;
     for (int leg = 0; leg < LEG_COUNT; ++leg)
         hip_torque = fmin(hip_torque, wb_motor_get_available_torque(joints[leg][HIP_PITCH_AXIS]));
 
@@ -243,27 +249,28 @@ static void update_motor_limits(void)
 {
     for (int leg = 0; leg < LEG_COUNT; ++leg)
         for (int axis = 0; axis < AXIS_COUNT; ++axis)
-            update_motor_limit(joints[leg][axis], joint_sensors[leg][axis],
-                               &joint_load[leg][axis], &leg_motor_limits, INFINITY);
+        {
+            const WbDeviceTag motor = joints[leg][axis];
+            const double position = wb_position_sensor_get_value(joint_sensors[leg][axis]);
+            const float dt = TIME_STEP / 1000.0f;
+            const float speed = (float)((position - joint_load[leg][axis].position) / dt);
+            const float torque = (float)wb_motor_get_torque_feedback(motor);
+            const float limit = EduLite05_UpdateTorqueLimit(&joint_load[leg][axis].limit, speed, torque, dt, true);
+            joint_load[leg][axis].position = position;
+            wb_motor_set_available_torque(motor, fmin(limit, wb_motor_get_max_torque(motor)));
+        }
     const double turn_limit = wheel_turn_torque_limit();
     for (int leg = 0; leg < WHEEL_COUNT; ++leg)
         update_motor_limit(wheels[leg], wheel_sensors[leg], &wheel_load[leg], &wheel_motor_limits, turn_limit);
 }
 
-static void set_joint_motion_profile(bool jumping)
+static void set_leg_position_gain(int leg, double gain)
 {
-    const double speed = JOINT_COMMAND_SLEW_RAD_S;
-    /* Increase tracking response for the sagittal joints during the jump. */
-    const double position_kp = jumping ? 80.0 : 24.0;
-    for (int leg = 0; leg < LEG_COUNT; ++leg)
-        for (int axis = 0; axis < AXIS_COUNT; ++axis)
-        {
-            const WbDeviceTag motor = joints[leg][axis];
-            if (axis > 0)
-                wb_motor_set_control_pid(motor, position_kp, 0.0, 0.0);
-            wb_motor_set_velocity(motor, fmin(speed, wb_motor_get_max_velocity(motor)));
-        }
-    jump_profile = jumping;
+    if (gain == leg_position_kp[leg])
+        return;
+    for (int axis = HIP_PITCH_AXIS; axis < AXIS_COUNT; ++axis)
+        wb_motor_set_control_pid(joints[leg][axis], gain, 0.0, 0.0);
+    leg_position_kp[leg] = gain;
 }
 
 void Foot_Mode_Init(CAN_HandleTypeDef *can)
@@ -275,7 +282,11 @@ void Foot_Mode_Init(CAN_HandleTypeDef *can)
         for (int axis = 0; axis < AXIS_COUNT; ++axis)
         {
             joints[leg][axis] = bind_motor(axis_name[axis], leg_suffix[leg], &joint_sensors[leg][axis]);
-            start_motor_load(joints[leg][axis], &joint_load[leg][axis], &leg_motor_limits);
+            wb_motor_set_velocity(joints[leg][axis],
+                                  fmin(JOINT_COMMAND_SLEW_RAD_S, wb_motor_get_max_velocity(joints[leg][axis])));
+            wb_motor_enable_torque_feedback(joints[leg][axis], TIME_STEP);
+            joint_load[leg][axis].position = NAN;
+            joint_load[leg][axis].limit = (EduLite05LimitState_t){0};
         }
 
         LegJointAngles_t angles = leg_stand_mode_angles((Leg_ID_t)leg);
@@ -283,7 +294,6 @@ void Foot_Mode_Init(CAN_HandleTypeDef *can)
         initial_pose[leg * AXIS_COUNT + 1] = angles.joint2_deg;
         initial_pose[leg * AXIS_COUNT + 2] = angles.joint3_deg;
     }
-    set_joint_motion_profile(false);
     Foot_Mode_Control(initial_pose);
 }
 
@@ -300,32 +310,45 @@ bool Foot_Mode_Control(const float joint_angle_deg[FOOT_JOINT_COUNT])
         }
     }
 
-    bool jumping = jump_controller_is_active(&g_jump_ctrl);
-    if (jumping != jump_profile)
-        set_joint_motion_profile(jumping);
+    const bool jumping = jump_controller_is_active(&g_jump_ctrl);
 
     for (int leg = 0; leg < LEG_COUNT; ++leg)
     {
+        const bool swing = leg_fsm[leg].current_state == LEG_STATE_SWING &&
+                           g_robot_state.quad_sub_mode == QUAD_MODE_TROT;
+        double gain = swing ? trot_swing_position_kp : stance_position_kp;
+        if (jumping)
+            gain = jump_position_kp;
+        set_leg_position_gain(leg, gain);
         const float *target = &joint_angle_deg[leg * AXIS_COUNT];
         LegJointAngles_t angles = leg_limit_joint_angles((Leg_ID_t)leg,
             (LegJointAngles_t){target[0], target[1], target[2], 1});
         const float degrees[AXIS_COUNT] = {angles.joint1_deg, angles.joint2_deg, angles.joint3_deg};
+        float desired[AXIS_COUNT];
         for (int axis = 0; axis < AXIS_COUNT; ++axis)
         {
             const WbDeviceTag motor = joints[leg][axis];
             const double target_rad = DEG_TO_RAD(degrees[axis]) * joint_sign[leg][axis];
-            wb_motor_set_position(motor, fmax(wb_motor_get_min_position(motor),
-                                             fmin(wb_motor_get_max_position(motor), target_rad)));
+            desired[axis] = (float)fmax(wb_motor_get_min_position(motor),
+                                        fmin(wb_motor_get_max_position(motor), target_rad));
         }
+        if (!joint_reference_initialized)
+            memcpy(joint_reference[leg], desired, sizeof desired);
+        const float dt_s = TIME_STEP * 0.001f;
+        joint_command_step(joint_reference[leg], desired, NULL, AXIS_COUNT,
+                           dt_s, JOINT_COMMAND_SLEW_RAD_S * dt_s);
+        for (int axis = 0; axis < AXIS_COUNT; ++axis)
+            wb_motor_set_position(joints[leg][axis], joint_reference[leg][axis]);
     }
+    joint_reference_initialized = true;
     return true;
 }
 
 void Foot_Mode_Stop(void)
 {
     /* Keep the last position target so the simulated robot can be rearmed. */
-    if (jump_profile)
-        set_joint_motion_profile(false);
+    for (int leg = 0; leg < LEG_COUNT; ++leg)
+        set_leg_position_gain(leg, stance_position_kp);
     if (smoke_test && wb_robot_get_time() >= 10.05)
         smoke_seen |= SAW_SHUTDOWN;
 }
@@ -608,6 +631,45 @@ Angles *fusion_algorithm(float dt)
     };
     wheel_sample_available = contact_mask >= 0;
     return &simulation_angles;
+}
+
+bool webots_height_feedback_ready(void)
+{
+    static double contact_time[WHEEL_COUNT] = {-INFINITY, -INFINITY, -INFINITY, -INFINITY};
+    static double contact_center_z[WHEEL_COUNT];
+    if (!support_robot)
+        return false;
+
+    const double *velocity = wb_supervisor_node_get_velocity(support_robot);
+    const bool still = velocity && hypot(hypot(velocity[0], velocity[1]), velocity[2]) < 0.03 &&
+                       hypot(hypot(velocity[3], velocity[4]), velocity[5]) < 0.15;
+    const double now = wb_robot_get_time();
+    bool supported = true;
+    for (int leg = 0; leg < WHEEL_COUNT; ++leg)
+    {
+        const double *center = wb_supervisor_node_get_position(wheel_solids[leg]);
+        if (!center || !isfinite(center[2]))
+        {
+            supported = false;
+            continue;
+        }
+        const double z = center[2];
+        int count = 0;
+        const WbContactPoint *points = wb_supervisor_node_get_contact_points(wheel_solids[leg], false, &count);
+        for (int i = 0; points && i < count; ++i)
+        {
+            if (points[i].point[2] < z - 0.009)
+            {
+                contact_time[leg] = now;
+                contact_center_z[leg] = z;
+                break;
+            }
+        }
+        /* Allow brief gaps in the contact solver only if the wheel has not risen. */
+        supported &= now - contact_time[leg] <= WEBOTS_WHEEL_CONTACT_HOLD_S &&
+                     fabs(z - contact_center_z[leg]) <= 0.0025;
+    }
+    return still && supported;
 }
 
 static void wheel_trace_close(void)
@@ -938,6 +1000,9 @@ static void drive_motion_check(void)
     static unsigned airborne_frames;
     static unsigned max_airborne_frames;
     static unsigned max_swing_legs;
+    static unsigned mid_swing_contacts[LEG_COUNT];
+    const bool longitudinal_trot = drive_check->input.gait_key == '5' &&
+                                   drive_check->metric == DRIVE_DISTANCE;
     const double *position = wb_supervisor_node_get_position(support_robot);
     const double *orientation = wb_supervisor_node_get_orientation(support_robot);
     if (!initialized)
@@ -946,13 +1011,21 @@ static void drive_motion_check(void)
         const double length = hypot(orientation[0], orientation[3]);
         heading[0] = orientation[0] / length;
         heading[1] = orientation[3] / length;
-        if (drive_check->input.gait_key == '6' || drive_check->input.wheeled)
+        if (drive_check->input.gait_key == '6' || drive_check->input.wheeled || longitudinal_trot)
         {
             char name[64];
             snprintf(name, sizeof name, "hal_%s_trace.csv", drive_check->name);
             trace = fopen(name, "w");
             if (trace)
-                fprintf(trace, "time,forward,height,contacts,right_cmd,left_cmd,right_angle,left_angle,leg_state,phase\n");
+            {
+                fprintf(trace, "time,forward,height,contacts,right_cmd,left_cmd,right_angle,left_angle,leg_state,phase");
+                if (longitudinal_trot)
+                    for (int leg = 0; leg < LEG_COUNT; ++leg)
+                        fprintf(trace, ",%s_swing,%s_phase,%s_target_z,%s_wheel_z,%s_IK,%s_error_deg",
+                                leg_suffix[leg], leg_suffix[leg], leg_suffix[leg],
+                                leg_suffix[leg], leg_suffix[leg], leg_suffix[leg]);
+                fputc('\n', trace);
+            }
         }
         initialized = true;
     }
@@ -969,11 +1042,26 @@ static void drive_motion_check(void)
     {
         const double forward = (position[0] - origin[0]) * heading[0] +
                                (position[1] - origin[1]) * heading[1];
-        fprintf(trace, "%.3f,%.5f,%.5f,%u,%.5f,%.5f,%.5f,%.5f,%d,%.4f\n",
+        fprintf(trace, "%.3f,%.5f,%.5f,%u,%.5f,%.5f,%.5f,%.5f,%d,%.4f",
                 now, forward, position[2], contacts, wheel_command[LEG_R_F], wheel_command[LEG_L_F],
                 wb_position_sensor_get_value(wheel_sensors[LEG_R_F]),
                 wb_position_sensor_get_value(wheel_sensors[LEG_L_F]),
                 (int)leg_fsm[LEG_R_F].current_state, leg_fsm[LEG_R_F].phase);
+        if (longitudinal_trot)
+            for (int leg = 0; leg < LEG_COUNT; ++leg)
+            {
+                double tracking_error = 0.0;
+                for (int axis = 0; axis < AXIS_COUNT; ++axis)
+                    tracking_error = fmax(tracking_error,
+                        fabs(wb_motor_get_target_position(joints[leg][axis]) -
+                             wb_position_sensor_get_value(joint_sensors[leg][axis])));
+                fprintf(trace, ",%d,%.4f,%.5f,%.5f,%u,%.2f",
+                        leg_fsm[leg].current_state == LEG_STATE_SWING, leg_fsm[leg].phase,
+                        leg_fsm[leg].current_target_pos.foot_pos_z_m,
+                        wb_supervisor_node_get_position(wheel_solids[leg])[2],
+                        (unsigned)leg_fsm[leg].ik_fail_count, RAD_TO_DEG(tracking_error));
+            }
+        fputc('\n', trace);
     }
     expected_mode &= (g_robot_state.mode == ROBOT_MODE_WHEELED) == drive_check->input.wheeled;
     expected_mode &= !climb || g_robot_state.quad_sub_mode == QUAD_MODE_CRAWL;
@@ -982,6 +1070,9 @@ static void drive_motion_check(void)
     {
         ik_failure_frames += leg_fsm[i].ik_fail_count != 0;
         swing_legs += leg_fsm[i].current_state == LEG_STATE_SWING;
+        if (longitudinal_trot && leg_fsm[i].current_state == LEG_STATE_SWING &&
+            leg_fsm[i].phase >= 0.2f && leg_fsm[i].phase <= 0.8f && (contacts & (1u << i)))
+            ++mid_swing_contacts[i];
     }
     if (swing_legs > max_swing_legs)
         max_swing_legs = swing_legs;
@@ -999,7 +1090,10 @@ static void drive_motion_check(void)
     const bool wheel_turn = drive_check->input.wheeled && drive_check->metric == DRIVE_HEADING;
     const bool tracks_pose = !wheel_turn || max_tracking_error <= 5.0;
     const bool stable_climb = !climb || (max_swing_legs == 1 && max_airborne_frames == 0 && ik_failure_frames <= 4);
-    const bool passed = moved && hops && expected_mode && tracks_pose && stable_climb &&
+    bool swing_clear = true;
+    for (int leg = 0; leg < LEG_COUNT; ++leg)
+        swing_clear &= mid_swing_contacts[leg] == 0;
+    const bool passed = moved && hops && expected_mode && tracks_pose && stable_climb && swing_clear &&
                         min_up >= 0.90 && !nonfinite_output &&
                         contact_mask == (1u << WHEEL_COUNT) - 1;
     const char *format = "[HAL Webots] Drive %s %s (forward %+.3f m, heading %+.3f rad, min upright %.3f, "
@@ -1018,6 +1112,10 @@ static void drive_motion_check(void)
     printf(format, drive_check->name, passed ? "PASS" : "FAIL", forward, yaw,
            min_up, expected_mode ? "OK" : "wrong", contact_mask, ik_failure_frames,
            max_wheel_speed, max_airborne_frames * TIME_STEP, max_tracking_error);
+    if (longitudinal_trot)
+        printf("[HAL Webots] Mid-swing contact frames FR=%u FL=%u RR=%u RL=%u\n",
+               mid_swing_contacts[LEG_R_F], mid_swing_contacts[LEG_L_F],
+               mid_swing_contacts[LEG_R_B], mid_swing_contacts[LEG_L_B]);
     if (trace)
         fclose(trace);
     wb_supervisor_simulation_quit(passed ? EXIT_SUCCESS : EXIT_FAILURE);
@@ -1079,6 +1177,9 @@ static void jump_check(void)
     static bool started;
     static bool grounded_before_push;
     static double start_height;
+    static double start_thigh[LEG_COUNT], start_haa[LEG_COUNT];
+    static double crouch_drop, crouch_travel, knee_rear, knee_up;
+    static unsigned crouch_support;
     static double origin_x, origin_y, forward_x, forward_y;
     static double touchdown_forward = NAN;
     static double touchdown_time;
@@ -1134,6 +1235,11 @@ static void jump_check(void)
         started = jump_controller_is_active(&g_jump_ctrl);
         if (started)
         {
+            for (int leg = 0; leg < LEG_COUNT; ++leg)
+            {
+                start_thigh[leg] = wb_position_sensor_get_value(joint_sensors[leg][HIP_PITCH_AXIS]);
+                start_haa[leg] = wb_position_sensor_get_value(joint_sensors[leg][0]);
+            }
             trace = fopen("hal_jump_trace.csv", "w");
             if (trace)
                 fprintf(trace, "time,phase,height,vz,up,grounded,forward,lateral,"
@@ -1147,6 +1253,24 @@ static void jump_check(void)
     if (started)
     {
         min_up = fmin(min_up, up);
+        if (phase == JUMP_CROUCH)
+        {
+            crouch_drop = start_height - height;
+            crouch_travel = hypot(dx, dy);
+            if (now - g_jump_ctrl.phase_start_time >= JUMP_CROUCH_DUR - 0.1)
+                crouch_support |= grounded_wheels();
+            knee_rear = INFINITY;
+            knee_up = INFINITY;
+            for (int leg = 0; leg < LEG_COUNT; ++leg)
+            {
+                const double hip = wb_position_sensor_get_value(joint_sensors[leg][HIP_PITCH_AXIS]);
+                const double roll = wb_position_sensor_get_value(joint_sensors[leg][0]);
+                /* Knee center relative to the hip in body axes, from the measured joint angles. */
+                knee_rear = fmin(knee_rear, THIGH_LENGTH * (sin(hip) - sin(start_thigh[leg])));
+                knee_up = fmin(knee_up, THIGH_LENGTH * (cos(start_thigh[leg]) * cos(start_haa[leg]) -
+                                                      cos(hip) * cos(roll)));
+            }
+        }
         if (phase == JUMP_PUSH_OFF)
         {
             grounded_before_push |= grounded;
@@ -1213,7 +1337,14 @@ static void jump_check(void)
                                   (rear_touch - front_touch) * 1000.0 : NAN;
     const bool controlled_landing = fabs(contact_gap_ms) <= 30.0 + 1e-9 &&
                                     fabs(settled_forward - touchdown_forward) <= 0.080;
-    const bool passed = started && grounded_before_push && longest_flight >= 0.200 - 1e-9 &&
+    const bool crouch_ok = crouch_drop >= 0.025 && crouch_travel <= 0.030 &&
+                           knee_rear >= 0.015 && knee_up >= 0.015 &&
+                           crouch_support == (1u << LEG_COUNT) - 1;
+    const char *crouch_format = "[HAL Webots] Jump crouch %s (body drop %.3f m, body travel %.3f m, "
+                                "minimum knee back %.3f m and up %.3f m relative to hip, wheel contacts 0x%x)\n";
+    const char *crouch_status = crouch_ok ? "PASS" : "FAIL";
+    printf(crouch_format, crouch_status, crouch_drop, crouch_travel, knee_rear, knee_up, crouch_support);
+    const bool passed = started && crouch_ok && grounded_before_push && longest_flight >= 0.200 - 1e-9 &&
                         reached_target && min_up >= 0.96 && controlled_landing && recovered && !nonfinite_output;
     const char *format = "[HAL Webots] Jump %s (rise %.3f m, flight %.3f s, push vz %.3f m/s, "
                          "min upright %.3f, recovered %d, "
@@ -1228,6 +1359,7 @@ static void jump_check(void)
     FILE *result = fopen("hal_jump_result.txt", "w");
     if (result)
     {
+        fprintf(result, crouch_format, crouch_status, crouch_drop, crouch_travel, knee_rear, knee_up, crouch_support);
         fprintf(result, format, status, rise, longest_flight, peak_vz, min_up, recovered,
                 touchdown_forward, settled_forward, lateral, touchdown_pitch, peak_nose_down, peak_nose_up,
                 contact_gap_ms);
@@ -1329,7 +1461,7 @@ int main(int argc, char **argv)
     if (model_test)
         return run_model_test();
 
-    printf("[HAL Webots] %d ms, HAL task active. I: stand, O: gait, 3: climb, 6: pronk, T: wheel trace, Esc: shut down.\n", TIME_STEP);
+    printf("[HAL Webots] %d ms, HAL task active. I: stand, O: gait, 3: climb, 6: pronk, T: wheel trace, Up/Down: body height at rest, Esc: shut down.\n", TIME_STEP);
     fflush(stdout);
     UpctrlTaskMain(NULL);
     osThreadExit();

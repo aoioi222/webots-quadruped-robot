@@ -9,8 +9,7 @@
 enum
 {
     KEY_ESCAPE = 27,
-    KEY_COUNT = WB_KEYBOARD_DOWN + 1,
-    KNOB_STEP = 110
+    KEY_COUNT = WB_KEYBOARD_DOWN + 1
 };
 
 static bool previous[KEY_COUNT];
@@ -20,8 +19,10 @@ static WebotsDriveInput drive_input;
 static uint16_t arm_switch = SBUS_RAW_MIN;
 static uint16_t gait_switch = SBUS_RAW_MID;
 static bool climb_selected;
+static bool high_speed_selected;
 static uint16_t mode_switch = SBUS_RAW_MID;
-static int speed_knob = SBUS_RAW_MIN +
+static int height_direction;
+static const int speed_knob = SBUS_RAW_MIN +
     (int)((1.0f - RC_SPEED_SCALE_MIN) / (RC_SPEED_SCALE_MAX - RC_SPEED_SCALE_MIN) *
           (SBUS_RAW_MAX - SBUS_RAW_MIN) + 0.5f);
 
@@ -81,7 +82,7 @@ static void read_keys(bool keys[KEY_COUNT])
         keys['1'] = now >= 6.05 && now < 6.15;
         keys['W'] = (now >= 1.40 && now < 1.90) || (now >= 4.90 && now < 6.00);
         keys['Q'] = now >= 5.20 && now < 6.00;
-        keys['H'] = now >= 5.85 && now < 5.95;
+        keys['K'] = now >= 5.85 && now < 5.95;
         keys['F'] = (now >= 6.80 && now < 6.90) || (now >= 8.15 && now < 8.25);
         keys[KEY_ESCAPE] = now >= 10.05;
         return;
@@ -108,6 +109,11 @@ bool virtual_sbus_take_wheel_trace_request(void)
     const bool requested = wheel_trace_requested;
     wheel_trace_requested = false;
     return requested;
+}
+
+int virtual_sbus_height_direction(void)
+{
+    return height_direction;
 }
 
 bool RobotSbus_Start(UART_HandleTypeDef *uart)
@@ -157,14 +163,12 @@ bool RobotSbus_GetLiveChannels(uint16_t channels[16])
             gait_switch = SBUS_RAW_MAX;
     }
 
-    if (keys[WB_KEYBOARD_UP] && !previous[WB_KEYBOARD_UP])
-        speed_knob += KNOB_STEP;
-    if (keys[WB_KEYBOARD_DOWN] && !previous[WB_KEYBOARD_DOWN])
-        speed_knob -= KNOB_STEP;
-    if (speed_knob > SBUS_RAW_MAX)
-        speed_knob = SBUS_RAW_MAX;
-    if (speed_knob < SBUS_RAW_MIN)
-        speed_knob = SBUS_RAW_MIN;
+    height_direction = (int)keys[WB_KEYBOARD_UP] - (int)keys[WB_KEYBOARD_DOWN];
+
+    if (keys['L'] && !previous['L'])
+        high_speed_selected = false;
+    if (keys['H'] && !previous['H'])
+        high_speed_selected = true;
 
     const bool wheeled = g_robot_state.mode == ROBOT_MODE_WHEELED;
     if (wheeled && keys['T'] && !previous['T'])
@@ -187,9 +191,10 @@ bool RobotSbus_GetLiveChannels(uint16_t channels[16])
     channels[4] = arm_switch;
     channels[5] = gait_switch;
     channels[6] = mode_switch;
-    channels[7] = keys['H'] ? SBUS_RAW_MIN : keys['F'] ? SBUS_RAW_MAX : SBUS_RAW_MID;
+    channels[7] = keys['K'] ? SBUS_RAW_MIN : keys['F'] ? SBUS_RAW_MAX : SBUS_RAW_MID;
     channels[8] = (uint16_t)speed_knob;
     channels[CLIMB_SBUS_CHANNEL] = climb_selected ? SBUS_RAW_MAX : SBUS_RAW_MIN;
+    channels[RC_SPEED_MODE_CHANNEL] = high_speed_selected ? SBUS_RAW_MAX : SBUS_RAW_MIN;
     memcpy(previous, keys, sizeof previous);
     return true;
 }

@@ -5,6 +5,8 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/CircleArena.proto"
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/Parquetry.proto"
 EXTERNPROTO "../protos/QuadrupedV11_1.proto"
+EXTERNPROTO "../protos/BrickBarkPit.proto"
+EXTERNPROTO "../protos/BallField.proto"
 
 WorldInfo {
   basicTimeStep 5
@@ -647,9 +649,215 @@ DEF TERRAIN_DEBRIS Group {
     }
   ]
 }
+DEF SLOPE_30_DEG Solid {
+  translation 4.5 -2.5 0.45669873
+  rotation 0 1 0 -0.5235987756
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.36 0.4 0.42
+        roughness 0.9
+      }
+      geometry DEF SLOPE_30_BOX Box {
+        size 2 1 0.1
+      }
+    }
+  ]
+  name "30 degree slope"
+  contactMaterial "rough_terrain"
+  boundingObject USE SLOPE_30_BOX
+  locked TRUE
+}
+Solid {
+  translation 3.15 2.2 0.075
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.52 0.5 0.46
+        roughness 0.9
+      }
+      geometry DEF STEP_1 Box {
+        size 0.3 1 0.15
+      }
+    }
+  ]
+  name "stair step 1"
+  contactMaterial "rough_terrain"
+  boundingObject USE STEP_1
+  locked TRUE
+}
+Solid {
+  translation 3.45 2.2 0.15
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.52 0.5 0.46
+        roughness 0.9
+      }
+      geometry DEF STEP_2 Box {
+        size 0.3 1 0.3
+      }
+    }
+  ]
+  name "stair step 2"
+  contactMaterial "rough_terrain"
+  boundingObject USE STEP_2
+  locked TRUE
+}
+Solid {
+  translation 3.75 2.2 0.225
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.52 0.5 0.46
+        roughness 0.9
+      }
+      geometry DEF STEP_3 Box {
+        size 0.3 1 0.45
+      }
+    }
+  ]
+  name "stair step 3"
+  contactMaterial "rough_terrain"
+  boundingObject USE STEP_3
+  locked TRUE
+}
+Solid {
+  translation 4.05 2.2 0.3
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.52 0.5 0.46
+        roughness 0.9
+      }
+      geometry DEF STEP_4 Box {
+        size 0.3 1 0.6
+      }
+    }
+  ]
+  name "stair step 4"
+  contactMaterial "rough_terrain"
+  boundingObject USE STEP_4
+  locked TRUE
+}
+Solid {
+  translation 4.35 2.2 0.375
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.52 0.5 0.46
+        roughness 0.9
+      }
+      geometry DEF STEP_5 Box {
+        size 0.3 1 0.75
+      }
+    }
+  ]
+  name "stair step 5"
+  contactMaterial "rough_terrain"
+  boundingObject USE STEP_5
+  locked TRUE
+}
+Solid {
+  translation 4.65 2.2 0.45
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.52 0.5 0.46
+        roughness 0.9
+      }
+      geometry DEF STEP_6 Box {
+        size 0.3 1 0.9
+      }
+    }
+  ]
+  name "stair step 6"
+  contactMaterial "rough_terrain"
+  boundingObject USE STEP_6
+  locked TRUE
+}
+Solid {
+  translation 4.95 2.2 0.525
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.52 0.5 0.46
+        roughness 0.9
+      }
+      geometry DEF STEP_7 Box {
+        size 0.3 1 1.05
+      }
+    }
+  ]
+  name "stair step 7"
+  contactMaterial "rough_terrain"
+  boundingObject USE STEP_7
+  locked TRUE
+}
+Solid {
+  translation 5.25 2.2 0.6
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.52 0.5 0.46
+        roughness 0.9
+      }
+      geometry DEF STEP_8 Box {
+        size 0.3 1 1.2
+      }
+    }
+  ]
+  name "stair step 8"
+  contactMaterial "rough_terrain"
+  boundingObject USE STEP_8
+  locked TRUE
+}
+Solid {
+  translation 5.55 2.2 0.675
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.52 0.5 0.46
+        roughness 0.9
+      }
+      geometry DEF STEP_9 Box {
+        size 0.3 1 1.35
+      }
+    }
+  ]
+  name "stair step 9"
+  contactMaterial "rough_terrain"
+  boundingObject USE STEP_9
+  locked TRUE
+}
+Solid {
+  translation 5.85 2.2 0.75
+  children [
+    Shape {
+      appearance PBRAppearance {
+        baseColor 0.52 0.5 0.46
+        roughness 0.9
+      }
+      geometry DEF STEP_10 Box {
+        size 0.3 1 1.5
+      }
+    }
+  ]
+  name "stair step 10"
+  contactMaterial "rough_terrain"
+  boundingObject USE STEP_10
+  locked TRUE
+}
 QuadrupedV11_1 {
   translation 0.37999 -0.00108484 0.221
-  rotation 0 0 -1 1.5707963268
+  rotation 0 0 1 1.5708
+}
+DEF BRICK_BARK_PIT BrickBarkPit {
+  translation -0.12001 1 0
+  openEntrance TRUE
+}
+DEF BALL_FIELD BallField {
+  translation -5.55 3.3 0
 }
 Solid {
   translation -0.669998 -0.000243244 0.100593

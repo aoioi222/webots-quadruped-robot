@@ -30,5 +30,9 @@ void virtual_sbus_init(WebotsScenario scenario);
 void virtual_sbus_set_drive_input(WebotsDriveInput input);
 bool virtual_sbus_read(uint16_t channels[16]);
 bool virtual_sbus_take_wheel_trace_request(void);
+int virtual_sbus_height_direction(void);
+bool webots_height_feedback_ready(void);
 
 #endif
+
+
