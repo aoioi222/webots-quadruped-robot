@@ -1,6 +1,7 @@
 #include "bezier_foot_tra.h"
 
 // 更新运行时状态（内部工具函数）
+/* 更新轨迹运行时缓存 */
 static inline void update_runtime(LegTrajContext_t *ctx, FootPosition_t *pos,
                                   LegJointAngles_t *angles, float time)
 {
@@ -13,6 +14,7 @@ static inline void update_runtime(LegTrajContext_t *ctx, FootPosition_t *pos,
 }
 
 // 三次贝塞尔曲线单轴插值
+/* 计算三次贝塞尔曲线单轴坐标 */
 static float bezier3(float p0, float p1, float p2, float p3, float t)
 {
     float t2 = t * t;

@@ -21,8 +21,30 @@ typedef struct
     int8_t pitch_adjust;        // 俯仰调整: -1=后仰([键) +1=低头(]键) 0=无操作（边沿触发）
 } RemoteCommand_t;
 
+/**
+ * @name: remote_control_init
+ * @brief: 初始化键盘遥控
+ * @param: 无
+ * @return: 无
+ * @note: 启用 Webots 键盘并重置速度缩放。
+ */
 void remote_control_init(void);
+/**
+ * @name: remote_control_update
+ * @brief: 读取键盘并更新遥控命令
+ * @param: state：接收速度指令的机器人状态
+ * @return: 无
+ * @note: 按键边沿事件仅在新按键时触发。
+ */
 void remote_control_update(RobotGlobalState_t *state);
+/**
+ * @name: remote_control_get_command
+ * @brief: 获取当前遥控命令
+ * @param: 无
+ * @return: 模块内部命令的只读指针
+ * @note: 后续更新会改变所指内容。
+ */
 const RemoteCommand_t *remote_control_get_command(void);
 
 #endif
+

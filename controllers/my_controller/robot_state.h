@@ -105,16 +105,35 @@ typedef struct
 // 全局状态变量
 extern RobotGlobalState_t g_robot_state;
 
-// 初始化全局状态
+/**
+ * @name:robot_state_init
+ * @brief:清零全局状态并设置各模式及控制参数的初始值。
+ */
 void robot_state_init(void);
 
-// 重置全局状态到安全值
+/**
+ * @name:robot_state_reset
+ * @brief:将全局状态恢复为初始化默认值。
+ */
 void robot_state_reset(void);
 
-// 模态切换请求（安全检查+启动切换）
+/**
+ * @name:robot_mode_switch_request
+ * @brief:检查模式切换并在允许时设置目标模式及过渡状态。
+ * @param:target_mode 请求切换到的目标模式。
+ * @return:允许并启动过渡时返回 0，不允许时返回 -1。
+ */
 int robot_mode_switch_request(RobotMode_t target_mode);
 
-// 检查模态切换是否允许
+/**
+ * @name:robot_mode_switch_allowed
+ * @brief:按当前模式与目标模式判断切换是否允许。
+ * @param:current_mode 当前模式。
+ * @param:target_mode 目标模式。
+ * @return:允许返回 1，不允许返回 0。
+ * @note:错误模式仅允许切换到空闲模式。
+ */
 int robot_mode_switch_allowed(RobotMode_t current_mode, RobotMode_t target_mode);
 
 #endif // ROBOT_STATE_H
+

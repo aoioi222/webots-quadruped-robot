@@ -3,6 +3,7 @@
 // 跳跃阶段时长已集中到 robot_config.h（JUMP_CROUCH_DUR 等）
 
 // 站立姿态关节角度（恢复目标，值定义在 robot_config.h）
+/* 保存站立姿态关节角。 */
 static const LegJointAngles_t STAND_ANGLES[4] = {
     [LEG_R_F] = {STAND_J1,  STAND_J2, -STAND_J3, 1},
     [LEG_L_F] = {STAND_J1, -STAND_J2,  STAND_J3, 1},
@@ -11,6 +12,7 @@ static const LegJointAngles_t STAND_ANGLES[4] = {
 };
 
 // 下蹲蓄力：前腿深蹲前倾，后腿浅蹲保持后高 → 重心前移
+/* 保存下蹲阶段关节角。 */
 static const LegJointAngles_t CROUCH_ANGLES[4] = {
     [LEG_R_F] = {0.0f,  JUMP_CROUCH_J2_F, -JUMP_CROUCH_J3_F, 1},
     [LEG_L_F] = {0.0f, -JUMP_CROUCH_J2_F,  JUMP_CROUCH_J3_F, 1},
@@ -19,6 +21,7 @@ static const LegJointAngles_t CROUCH_ANGLES[4] = {
 };
 
 // 蹬地前冲：后腿爆发伸直向后下方蹬 → 反作用力推身体前上方
+/* 保存蹬地阶段关节角。 */
 static const LegJointAngles_t PUSH_OFF_ANGLES[4] = {
     [LEG_R_F] = {0.0f,  JUMP_PUSH_J2_F, -JUMP_PUSH_J3_F, 1},
     [LEG_L_F] = {0.0f, -JUMP_PUSH_J2_F,  JUMP_PUSH_J3_F, 1},
@@ -27,6 +30,7 @@ static const LegJointAngles_t PUSH_OFF_ANGLES[4] = {
 };
 
 // 空中摆腿：前腿前伸准备落地，后腿收拢
+/* 保存空中阶段关节角。 */
 static const LegJointAngles_t AERIAL_ANGLES[4] = {
     [LEG_R_F] = {0.0f,  JUMP_AERIAL_J2_F, -JUMP_AERIAL_J3_F, 1},
     [LEG_L_F] = {0.0f, -JUMP_AERIAL_J2_F,  JUMP_AERIAL_J3_F, 1},
@@ -35,6 +39,7 @@ static const LegJointAngles_t AERIAL_ANGLES[4] = {
 };
 
 // 落地缓冲：前腿深蹲吸震（先触地），后腿中度缓冲
+/* 保存落地阶段关节角。 */
 static const LegJointAngles_t LANDING_ANGLES[4] = {
     [LEG_R_F] = {0.0f,  JUMP_LANDING_J2_F, -JUMP_LANDING_J3_F, 1},
     [LEG_L_F] = {0.0f, -JUMP_LANDING_J2_F,  JUMP_LANDING_J3_F, 1},
@@ -45,6 +50,7 @@ static const LegJointAngles_t LANDING_ANGLES[4] = {
 JumpController_t g_jump_ctrl;
 
 // 两角度线性插值
+/* 线性插值计算目标关节角。 */
 static void angles_lerp(const LegJointAngles_t *a, const LegJointAngles_t *b,
                         float t, LegJointAngles_t *out)
 {
@@ -55,6 +61,7 @@ static void angles_lerp(const LegJointAngles_t *a, const LegJointAngles_t *b,
 }
 
 // 获取当前阶段的起止角度
+/* 获取跳跃阶段的起止关节角。 */
 static void get_phase_angles(JumpPhase_t phase,
                              const LegJointAngles_t **start,
                              const LegJointAngles_t **end)
@@ -88,6 +95,7 @@ static void get_phase_angles(JumpPhase_t phase,
     }
 }
 
+/* 获取跳跃阶段的持续时间。 */
 static double get_phase_duration(JumpPhase_t phase)
 {
     switch (phase)

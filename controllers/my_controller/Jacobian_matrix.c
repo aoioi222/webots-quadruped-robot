@@ -2,6 +2,7 @@
 
 /************************* 轻量化工具函数 *************************/
 
+/* 将各关节角限制在配置范围。 */
 static void check_joint_limit(LegJointAngles_t *joint_angles)
 {
     if (joint_angles == NULL)
@@ -21,6 +22,7 @@ static void check_joint_limit(LegJointAngles_t *joint_angles)
         joint_angles->joint3_deg = JOINT3_MAX;
 }
 
+/* 根据腿编号获取髋关节相对于机体中心的偏移量。 */
 static void get_hip_offset(Leg_ID_t leg_id, float *offset_x, float *offset_y, float *offset_z)
 {
     if (offset_x == NULL || offset_y == NULL || offset_z == NULL)

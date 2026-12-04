@@ -28,8 +28,30 @@ extern LegStateMachine_t leg_fsm[4];
 extern FootPosition_t foot_target_pos[4];
 extern LegJointAngles_t leg_target_joints[4];
 
+/**
+ * @name gait_controller_init
+ * @brief 初始化步态控制器
+ * @param 无
+ * @return 无
+ * @note 初始化步态生成器和四腿状态机并进入支撑相
+ */
 void gait_controller_init(void);
+/**
+ * @name gait_controller_update
+ * @brief 周期更新四腿步态
+ * @param abs_time 当前绝对时间，单位秒
+ * @return 无
+ * @note 更新状态机输出并映射电机方向
+ */
 void gait_controller_update(double abs_time);
+/**
+ * @name gait_controller_switch_gait
+ * @brief 切换步态
+ * @param new_gait_type 目标步态类型
+ * @return 无
+ * @note 同步更新子模式及轨迹配置
+ */
 void gait_controller_switch_gait(GaitType_t new_gait_type);
 
 #endif // GAIT_CONTROLLER_H
+

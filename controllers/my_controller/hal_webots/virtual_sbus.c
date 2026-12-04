@@ -38,6 +38,7 @@ void virtual_sbus_set_drive_input(WebotsDriveInput input)
     drive_input = input;
 }
 
+/* 根据仿真场景生成按键状态或读取实时键盘输入。 */
 static void read_keys(bool keys[KEY_COUNT])
 {
     if (scenario == WEBOTS_LATERAL_LEFT || scenario == WEBOTS_LATERAL_RIGHT)
@@ -58,7 +59,14 @@ static void read_keys(bool keys[KEY_COUNT])
         return;
     }
 
-    if (scenario == WEBOTS_DRIVE)
+    if (scenario == WEBOTS_FALL)
+    {
+        const double now = wb_robot_get_time();
+        keys['I'] = now >= 0.60 && now < 0.70;
+        return;
+    }
+
+    if (scenario == WEBOTS_DRIVE || scenario == WEBOTS_YAW)
     {
         const double now = wb_robot_get_time();
         const bool climb = drive_input.gait_key == '3';
@@ -67,7 +75,7 @@ static void read_keys(bool keys[KEY_COUNT])
         keys['2'] = drive_input.wheeled && now >= 1.30 && now < 1.40;
         if (drive_input.gait_key)
             keys[drive_input.gait_key] = climb ? now >= 0.60 && now < 0.70 : now >= 1.40;
-        keys[drive_input.motion_key] = now >= WEBOTS_DRIVE_START_S && now < WEBOTS_DRIVE_END_S;
+        keys[drive_input.motion_key] = now >= WEBOTS_DRIVE_START_S && (scenario == WEBOTS_YAW || now < WEBOTS_DRIVE_END_S);
         return;
     }
 
@@ -97,6 +105,7 @@ static void read_keys(bool keys[KEY_COUNT])
     }
 }
 
+/* 将正反方向按键状态转换成 SBUS 摇杆值。 */
 static uint16_t stick(bool positive, bool negative)
 {
     if (positive == negative)

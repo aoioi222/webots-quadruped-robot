@@ -29,23 +29,37 @@ LegStateMachine_t *leg_sm[4] = {
     &leg_fsm[LEG_R_B],
     &leg_fsm[LEG_L_B]};
 // 记录电机速度是否已切换到跳跃模式
+/* 标记电机是否处于跳跃速度模式。 */
 static int motors_in_jump_mode = 0;
 
 // 关机和折叠状态
+/* 保存关机状态。 */
 static int g_shutdown = 0;
+/* 保存折叠状态。 */
 static int fold_active = 0;
+/* 保存步态周期活动状态。 */
 static int g_gait_active = 0; // 步态周期是否已启动（O键触发）
+/* 保存轮式模式状态。 */
 static int g_wheeled_mode = 0; // 轮式模式标志
+/* 标记轮式姿态过渡是否进行中。 */
 static int wheel_transition = 0; // 轮式切换过渡动画进行中
+/* 记录轮式姿态过渡起始时间。 */
 static double wheel_trans_start_time = 0.0;
+/* 保存轮式姿态过渡起始关节角。 */
 static LegJointAngles_t wheel_start_angles[4];
+/* 标记站立姿态过渡是否进行中。 */
 static int stand_transition = 0; // 站立过渡动画进行中
+/* 记录站立姿态过渡起始时间。 */
 static double stand_trans_start_time = 0.0;
+/* 保存站立姿态过渡起始关节角。 */
 static LegJointAngles_t stand_start_angles[4];
+/* 保存折叠姿态过渡起始关节角。 */
 static LegJointAngles_t fold_start_angles[4];
+/* 记录折叠姿态过渡起始时间。 */
 static double fold_start_time = 0.0;
 
 // 轮式目标角度（预重映射空间，与 IK 解算器输出约定一致：右腿J2正/J3负，左腿J2负/J3正）
+/* 保存轮式姿态目标关节角。 */
 static const LegJointAngles_t WHEEL_TARGET_ANGLES[4] = {
     [LEG_R_F] = {0.0f,  WHEEL_J2, -WHEEL_J3, 1},
     [LEG_L_F] = {0.0f, -WHEEL_J2,  WHEEL_J3, 1},
@@ -54,6 +68,7 @@ static const LegJointAngles_t WHEEL_TARGET_ANGLES[4] = {
 };
 
 // 站立目标角度（预重映射空间，与 IK 解算器输出约定一致）
+/* 保存站立姿态目标关节角。 */
 static const LegJointAngles_t STAND_TARGET_ANGLES[4] = {
     [LEG_R_F] = {STAND_J1,  STAND_J2, -STAND_J3, 1},
     [LEG_L_F] = {STAND_J1, -STAND_J2,  STAND_J3, 1},
@@ -66,6 +81,7 @@ static const LegJointAngles_t STAND_TARGET_ANGLES[4] = {
 // RF/RB: J2正(remap反转→实际负=前折) J3负(直通→实际负=膝弯)
 // LF/LB: J2负(直通→实际负=前折) J3正(remap反转→实际负=膝弯)
 // J1: 正=右腿外翻(直通), 负=左腿外翻(直通); RB/RF需预取反
+/* 保存折叠姿态目标关节角。 */
 static const LegJointAngles_t FOLD_TARGET_ANGLES[4] = {
     [LEG_R_F] = {-FOLD_J1, FOLD_J2, -FOLD_J3, 1},
     [LEG_L_F] = {FOLD_J1, -FOLD_J2, FOLD_J3, 1},
@@ -544,6 +560,7 @@ int main(int argc, char **argv)
 }
 
 // ===================== 工具函数实现 =====================
+/* 初始化关节及轮式电机设备。 */
 static void motors_init(LegMotors *m)
 {
     m->j1[LEG_R_F] = wb_robot_get_device("hip_level_motor1");
@@ -575,6 +592,7 @@ static void motors_init(LegMotors *m)
         printf("【警告】未检测到轮式电机 (名称: wheel_motor1~4)，轮式模式将无法移动\n");
 }
 
+/* 向指定腿的电机下发有效关节角。 */
 static void set_leg_position(LegMotors *m, int leg_idx, LegJointAngles_t angles)
 {
     // 仅当角度有效时下发，无效保持上一帧
@@ -586,12 +604,14 @@ static void set_leg_position(LegMotors *m, int leg_idx, LegJointAngles_t angles)
     }
 }
 
+/* 下发四条腿的目标关节角。 */
 static void set_all_motor(LegMotors *m)
 {
     for (int i = 0; i < 4; i++)
         set_leg_position(m, i, leg_target_joints[i]);
 }
 
+/* 映射各腿关节角到电机安装方向。 */
 static void leg_direction_remap(int leg_idx, LegJointAngles_t *angles)
 {
     // 按需启用：适配Webots电机安装方向与IK输出的符号差
@@ -617,6 +637,7 @@ static void leg_direction_remap(int leg_idx, LegJointAngles_t *angles)
 }
 
 // 批量设置所有电机速度
+/* 设置所有关节电机速度。 */
 static void motors_set_velocity_all(LegMotors *m, float velocity)
 {
     for (int i = 0; i < 4; i++)
@@ -628,6 +649,7 @@ static void motors_set_velocity_all(LegMotors *m, float velocity)
 }
 
 // 进入跳跃模式：提高电机速度并释放扭矩上限
+/* 切换关节电机至跳跃模式。 */
 static void motors_set_jump_mode(LegMotors *m)
 {
     motors_set_velocity_all(m, JUMP_MOTOR_VELOCITY);
@@ -643,6 +665,7 @@ static void motors_set_jump_mode(LegMotors *m)
 }
 
 // 退出跳跃模式：恢复步态电机速度
+/* 恢复步态关节电机速度。 */
 static void motors_set_gait_mode(LegMotors *m)
 {
     motors_set_velocity_all(m, MOTOR_VELOCITY);
@@ -651,6 +674,7 @@ static void motors_set_gait_mode(LegMotors *m)
 }
 
 // 轮式电机控制：差速驱动，WS前后 AD转向
+/* 根据速度指令更新差速轮电机。 */
 static void wheel_motors_update(LegMotors *m)
 {
     if (!m->has_wheels)

@@ -66,105 +66,109 @@ typedef struct
 } LegStateMachine_t;
 
 /**
- * @brief  ��ʼ������״̬��
- * @param  sm       ״̬�����
- * @param  leg_id   �ȱ��
- * @param  config   �������켣����
- * @return 0�ɹ���-1ʧ��
+ * @name leg_state_machine_init
+ * @brief 初始化单腿状态机
+ * @param sm 状态机指针
+ * @param leg_id 腿编号
+ * @param config 贝塞尔轨迹配置
+ * @return 成功返回 0，参数或轨迹初始化失败返回 -1
+ * @note 初始状态为保持状态
  */
 int leg_state_machine_init(LegStateMachine_t *sm, Leg_ID_t leg_id, BezierTrajConfig_t config);
 
 /**
- * @brief  �л�����״̬
- * @param  sm             ״̬�����
- * @param  new_state      Ŀ��״̬
- * @param  duration_s     ״̬����ʱ��
- * @param  end_pos        �켣�յ����λ��
- * @param  current_time_s ��ǰʱ��
- * @return 0�ɹ���-1ʧ��
+ * @name leg_state_switch
+ * @brief 切换单腿状态
+ * @param sm 状态机指针
+ * @param new_state 目标状态
+ * @param duration_s 状态持续时间，单位秒
+ * @param end_pos 目标足端位置，可为空
+ * @param current_time_s 当前时间，单位秒
+ * @return 成功返回 0，参数无效或迁移不允许返回 -1
+ * @note 执行旧状态退出和新状态进入回调
  */
 int leg_state_switch(LegStateMachine_t *sm, LegState_t new_state,
                      double duration_s, const FootPosition_t *end_pos,
                      double current_time_s);
 
 /**
- * @brief  ����״̬�����ڸ���
- * @param  sm             ״̬�����
- * @param  current_time_s ��ǰʱ��
- * @return 0�ɹ�
+ * @name leg_state_machine_update
+ * @brief 周期更新单腿状态机
+ * @param sm 状态机指针
+ * @param current_time_s 当前时间，单位秒
+ * @return 成功返回 0，状态机为空返回 -1
+ * @note 调用当前状态运行回调
  */
 int leg_state_machine_update(LegStateMachine_t *sm, double current_time_s);
 
 /**
- * @brief  ��ȡ��ǰĿ��ؽڽǶ�
- * @param  sm         ״̬�����
- * @param  out_angles ���Ŀ��ؽڽǶ�
+ * @name leg_get_target_angles
+ * @brief 获取目标关节角
+ * @param sm 状态机指针
+ * @param out_angles 输出关节角指针
+ * @return 无
+ * @note 指针为空时不写入输出
  */
 void leg_get_target_angles(const LegStateMachine_t *sm, LegJointAngles_t *out_angles);
 
 /**
- * @brief  ��ȡ��ǰ���Ŀ��λ��
- * @param  sm       ״̬�����
- * @param  out_pos  ������Ŀ��λ��
+ * @name leg_get_target_pos
+ * @brief 获取目标足端位置
+ * @param sm 状态机指针
+ * @param out_pos 输出位置指针
+ * @return 无
+ * @note 指针为空时不写入输出
  */
 void leg_get_target_pos(const LegStateMachine_t *sm, FootPosition_t *out_pos);
 
 /**
- * @brief  ��ȡ״̬�����ַ���
- * @param  state  ��״̬
- * @return ״̬����
+ * @name leg_state_get_name
+ * @brief 查询状态名称
+ * @param state 腿状态枚举值
+ * @return 状态名称字符串，未知状态返回问号字符串
+ * @note 返回静态字符串
  */
 const char *leg_state_get_name(LegState_t state);
 
 /**
- * @brief  ��ӡ״̬����Ϣ
- * @param  sm  ״̬�����
+ * @name leg_state_machine_print
+ * @brief 打印单腿状态诊断信息
+ * @param sm 状态机指针
+ * @return 无
+ * @note 状态机为空时打印提示
  */
 void leg_state_machine_print(const LegStateMachine_t *sm);
 
 /**
- * @brief  ��λ����״̬��
- * @param  sm  ״̬�����
+ * @name leg_state_machine_reset
+ * @brief 将单腿状态机切回保持状态
+ * @param sm 状态机指针
+ * @return 无
+ * @note 使用机器人当前时间进行状态切换
  */
 void leg_state_machine_reset(LegStateMachine_t *sm);
 
 // ģʽ�ж���������
 
-/**
- * @brief  �ж��Ƿ�Ϊ���㲽��ģʽ
- * @param  sm  ״̬�����
- * @return 1�ǣ�0��
- */
+/* 判断腿是否处于四足模式 */
 static inline uint8_t leg_is_quadruped_mode(const LegStateMachine_t *sm)
 {
     return (sm->current_state == LEG_STATE_STANCE || sm->current_state == LEG_STATE_SWING);
 }
 
-/**
- * @brief  �ж��Ƿ�Ϊ��ʽģʽ
- * @param  sm  ״̬�����
- * @return 1�ǣ�0��
- */
+/* 判断腿是否处于轮式状态 */
 static inline uint8_t leg_is_wheeled_mode(const LegStateMachine_t *sm)
 {
     return (sm->current_state == LEG_STATE_WHEEL);
 }
 
-/**
- * @brief  �ж��Ƿ�Ϊ�۵�����ģʽ
- * @param  sm  ״̬�����
- * @return 1�ǣ�0��
- */
+/* 判断腿是否处于折叠状态 */
 static inline uint8_t leg_is_flight_mode(const LegStateMachine_t *sm)
 {
     return (sm->current_state == LEG_STATE_FOLD);
 }
 
-/**
- * @brief  �ж��Ȳ��Ƿ������˶�
- * @param  sm  ״̬�����
- * @return 1�ǣ�0��
- */
+/* 判断腿是否处于运动状态 */
 static inline uint8_t leg_is_moving(const LegStateMachine_t *sm)
 {
     return (sm->current_state == LEG_STATE_SWING ||
@@ -172,12 +176,7 @@ static inline uint8_t leg_is_moving(const LegStateMachine_t *sm)
             sm->current_state == LEG_STATE_FOLD);
 }
 
-/**
- * @brief  �ж�״̬�л��Ƿ�Ϸ�
- * @param  current  ��ǰ״̬
- * @param  target   Ŀ��״̬
- * @return 1������0������
- */
+/* 检查状态迁移是否允许 */
 static inline uint8_t leg_state_switch_allowed(LegState_t current, LegState_t target)
 {
     if (current == LEG_STATE_ERROR)
@@ -200,3 +199,4 @@ static inline uint8_t leg_state_switch_allowed(LegState_t current, LegState_t ta
 }
 
 #endif
+

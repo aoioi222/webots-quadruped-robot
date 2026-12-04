@@ -83,7 +83,7 @@ int comm_frame_validate(const uint8_t buf[COMM_FRAME_SIZE])
  *============================================================================*/
 
 /**
- * @brief  将载荷写入帧头, 清零保留字段, 计算并填入 CRC
+ * @brief  写入帧头和载荷，计算并填入 CRC
  * @param  buf     输出帧缓冲区
  * @param  frame_id 帧类型 ID
  * @param  payload 载荷数据指针

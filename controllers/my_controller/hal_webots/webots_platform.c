@@ -97,6 +97,7 @@ static const int joint_sign[LEG_COUNT][AXIS_COUNT] = {
 };
 static const double stance_position_kp = 24.0;
 static const double trot_swing_position_kp = 48.0;
+static const double climb_swing_position_kp = 34.0;
 static const double jump_position_kp = 80.0;
 static double leg_position_kp[LEG_COUNT];
 static bool smoke_test;
@@ -107,6 +108,9 @@ static unsigned smoke_seen;
 static double wheel_command[WHEEL_COUNT];
 static double wheel_turn_limit_until;
 static double initial_time;
+static const char *fall_policy;
+static const char *fall_direction;
+static bool fall_override;
 
 typedef enum {DRIVE_DISTANCE, DRIVE_HEADING} WebotsDriveMetric;
 typedef struct
@@ -150,6 +154,7 @@ enum
     SMOKE_EXPECTED = (1u << 13) - 1
 };
 
+/* 报告设备错误并清理退出。 */
 static _Noreturn void device_error(const char *message, const char *name)
 {
     fprintf(stderr, "[HAL Webots] %s: %s\n", message, name);
@@ -157,6 +162,7 @@ static _Noreturn void device_error(const char *message, const char *name)
     exit(EXIT_FAILURE);
 }
 
+/* 获取并校验指定类型的 Webots 设备。 */
 static WbDeviceTag get_device(const char *name, WbNodeType type)
 {
     WbDeviceTag device = wb_robot_get_device(name);
@@ -167,6 +173,7 @@ static WbDeviceTag get_device(const char *name, WbNodeType type)
     return device;
 }
 
+/* 绑定电机及其位置传感器并启用采样。 */
 static WbDeviceTag bind_motor(const char *axis, const char *leg, WbDeviceTag *sensor)
 {
     char name[32], sensor_name[40];
@@ -180,12 +187,14 @@ static WbDeviceTag bind_motor(const char *axis, const char *leg, WbDeviceTag *se
     return motor;
 }
 
+/* 启用电机力矩反馈并初始化负载状态。 */
 static void start_motor_load(WbDeviceTag motor, MotorLoad *load, const MotorLimits *limits)
 {
     wb_motor_enable_torque_feedback(motor, TIME_STEP);
     *load = (MotorLoad){.position = NAN, .burst_credit = limits->peak_duration};
 }
 
+/* 根据速度、力矩及过载余量更新电机可用力矩。 */
 static void update_motor_limit(WbDeviceTag motor, WbDeviceTag sensor, MotorLoad *load,
                                const MotorLimits *limits, double torque_cap)
 {
@@ -214,6 +223,7 @@ static void update_motor_limit(WbDeviceTag motor, WbDeviceTag sensor, MotorLoad 
     wb_motor_set_available_torque(motor, fmin(available, limit));
 }
 
+/* 计算腿部髋俯仰与膝关节的最大跟踪误差。 */
 static double max_leg_tracking_error_deg(void)
 {
     double max_error = 0.0;
@@ -230,6 +240,7 @@ static double max_leg_tracking_error_deg(void)
     return RAD_TO_DEG(max_error);
 }
 
+/* 根据关节力矩与跟踪误差计算轮式转向力矩上限。 */
 static double wheel_turn_torque_limit(void)
 {
     if (wb_robot_get_time() >= wheel_turn_limit_until)
@@ -245,6 +256,7 @@ static double wheel_turn_torque_limit(void)
     return hip_torque * WHEEL_RADIUS / hip_lever * WEBOTS_TURN_SUPPORT_TORQUE_FRACTION * tracking_fraction;
 }
 
+/* 更新各关节和车轮电机的可用力矩。 */
 static void update_motor_limits(void)
 {
     for (int leg = 0; leg < LEG_COUNT; ++leg)
@@ -264,6 +276,7 @@ static void update_motor_limits(void)
         update_motor_limit(wheels[leg], wheel_sensors[leg], &wheel_load[leg], &wheel_motor_limits, turn_limit);
 }
 
+/* 设置单腿俯仰与膝关节的位置控制增益。 */
 static void set_leg_position_gain(int leg, double gain)
 {
     if (gain == leg_position_kp[leg])
@@ -299,6 +312,8 @@ void Foot_Mode_Init(CAN_HandleTypeDef *can)
 
 bool Foot_Mode_Control(const float joint_angle_deg[FOOT_JOINT_COUNT])
 {
+    if (fall_override)
+        return true;
     for (int i = 0; i < FOOT_JOINT_COUNT; ++i)
     {
         if (!isfinite(joint_angle_deg[i]))
@@ -314,9 +329,19 @@ bool Foot_Mode_Control(const float joint_angle_deg[FOOT_JOINT_COUNT])
 
     for (int leg = 0; leg < LEG_COUNT; ++leg)
     {
-        const bool swing = leg_fsm[leg].current_state == LEG_STATE_SWING &&
-                           g_robot_state.quad_sub_mode == QUAD_MODE_TROT;
-        double gain = swing ? trot_swing_position_kp : stance_position_kp;
+        double gain = stance_position_kp;
+        if (leg_fsm[leg].current_state == LEG_STATE_SWING)
+        {
+            if (g_robot_state.quad_sub_mode == QUAD_MODE_TROT)
+                gain = trot_swing_position_kp;
+            else if (g_robot_state.quad_sub_mode == QUAD_MODE_CRAWL)
+            {
+                /* Ease in and out of the higher gain so touchdown does not kick the chassis. */
+                const double phase = leg_fsm[leg].phase;
+                const double ramp = fmin(1.0, fmax(0.0, fmin(phase, 1.0 - phase) / 0.20));
+                gain += (climb_swing_position_kp - gain) * ramp;
+            }
+        }
         if (jumping)
             gain = jump_position_kp;
         set_leg_position_gain(leg, gain);
@@ -353,6 +378,7 @@ void Foot_Mode_Stop(void)
         smoke_seen |= SAW_SHUTDOWN;
 }
 
+/* 根据膝关节角度更新连杆可视化。 */
 static void update_linkage_visuals(void)
 {
     const double crank_length = 0.030;
@@ -454,6 +480,7 @@ bool IMU_Fusion_Init(I2C_HandleTypeDef *i2c)
     return true;
 }
 
+/* 估计轮式接地掩码、平地状态及地形扭曲。 */
 static int wheel_support_mask(bool *flat_ground, float *terrain_warp)
 {
     static double last_contact_center[WHEEL_COUNT][3];
@@ -551,7 +578,6 @@ unsigned Foot_Mode_ReadSupportPoints(const GroundNormal_t *up, unsigned stance_m
                                      FootPosition_t contacts[WHEEL_COUNT])
 {
     (void)up;
-    (void)stance_mask;
     if (!support_robot)
         return 0;
 
@@ -597,7 +623,8 @@ unsigned Foot_Mode_ReadSupportPoints(const GroundNormal_t *up, unsigned stance_m
         mask |= 1u << leg;
     }
     climb_contact_mask = mask;
-    return mask;
+    /* A swing tire brushing a bump is not a planted support point. Keep the raw mask for tests. */
+    return g_robot_state.quad_sub_mode == QUAD_MODE_CRAWL ? mask & stance_mask : mask;
 }
 
 Angles *fusion_algorithm(float dt)
@@ -672,6 +699,7 @@ bool webots_height_feedback_ready(void)
     return still && supported;
 }
 
+/* 关闭轮式轨迹文件并报告结果。 */
 static void wheel_trace_close(void)
 {
     if (!wheel_trace)
@@ -683,6 +711,7 @@ static void wheel_trace_close(void)
     wheel_trace = NULL;
 }
 
+/* 响应记录请求并采样轮式轨迹。 */
 static void wheel_trace_update(void)
 {
     const bool requested = virtual_sbus_take_wheel_trace_request();
@@ -739,20 +768,29 @@ static void wheel_trace_update(void)
             simulation_angles.wheel_terrain_warp_m);
 }
 
-static unsigned grounded_wheels(void)
+/* 根据轮胎接触点生成接地掩码。 */
+static unsigned grounded_wheels(bool any_height)
 {
     unsigned mask = 0;
     for (int leg = 0; leg < WHEEL_COUNT; ++leg)
     {
+        const double *center = wb_supervisor_node_get_position(wheel_solids[leg]);
+        if (!center || !isfinite(center[2]))
+            continue;
+        const double center_z = center[2];
         int count;
         const WbContactPoint *points = wb_supervisor_node_get_contact_points(wheel_solids[leg], false, &count);
         for (int i = 0; points && i < count; ++i)
-            if (points[i].point[2] <= 0.005)
+            if (any_height ? points[i].point[2] < center_z - 0.009 : points[i].point[2] <= 0.005)
+            {
                 mask |= 1u << leg;
+                break;
+            }
     }
     return mask;
 }
 
+/* 判断测得关节角是否接近给定姿态。 */
 static bool measured_pose(LegJointAngles_t (*pose)(Leg_ID_t))
 {
     for (int leg = 0; leg < LEG_COUNT; ++leg)
@@ -770,11 +808,12 @@ static bool measured_pose(LegJointAngles_t (*pose)(Leg_ID_t))
     return true;
 }
 
+/* 判断机器人是否平稳站在地面。 */
 static bool standing_on_floor(void)
 {
     const double *orientation = wb_supervisor_node_get_orientation(support_robot);
     const double *velocity = wb_supervisor_node_get_velocity(support_robot);
-    const unsigned contacts = grounded_wheels();
+    const unsigned contacts = grounded_wheels(false);
     if (orientation[8] < 0.96 || hypot(velocity[0], velocity[1]) > 0.05 ||
         fabs(velocity[2]) > 0.05 || !contacts)
         return false;
@@ -785,6 +824,7 @@ static bool standing_on_floor(void)
     return true;
 }
 
+/* 检查折叠姿态下轮毂是否向外展开。 */
 static bool folded_wheels_outward(void)
 {
     for (int leg = 0; leg < LEG_COUNT; ++leg)
@@ -798,6 +838,7 @@ static bool folded_wheels_outward(void)
     return true;
 }
 
+/* 按指定时长推进仿真并更新连杆显示。 */
 static bool advance_model(int duration_ms)
 {
     for (int elapsed_ms = 0; elapsed_ms < duration_ms; elapsed_ms += TIME_STEP)
@@ -809,6 +850,7 @@ static bool advance_model(int duration_ms)
     return true;
 }
 
+/* 计算局部正解点变换至世界坐标后的误差。 */
 static double fk_world_error(const FootPosition_t *local, const double body[3],
                              const double orientation[9], const double expected[3])
 {
@@ -823,6 +865,7 @@ static double fk_world_error(const FootPosition_t *local, const double body[3],
     return sqrt(error_squared);
 }
 
+/* 检查指定轮子的轮心和接触点正解误差。 */
 static bool check_wheel_fk(int leg, double *max_center_error, double *max_contact_error)
 {
     LegJointAngles_t q = {
@@ -858,6 +901,7 @@ static bool check_wheel_fk(int leg, double *max_center_error, double *max_contac
     return true;
 }
 
+/* 验证电机方向及轮心、接触点运动学。 */
 static bool check_model_devices(double *max_center_error, double *max_contact_error)
 {
     float pose[FOOT_JOINT_COUNT];
@@ -908,6 +952,7 @@ static bool check_model_devices(double *max_center_error, double *max_contact_er
     return passed && *max_center_error <= 0.002 && *max_contact_error <= 0.002 && !nonfinite_output;
 }
 
+/* 执行模型设备测试并保存结果后退出仿真。 */
 static int run_model_test(void)
 {
     double max_center_error = 0.0, max_contact_error = 0.0;
@@ -928,6 +973,7 @@ static int run_model_test(void)
     return passed ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
+/* 检查冒烟测试中的状态转换并报告结果。 */
 static void smoke_check(void)
 {
     const double now = wb_robot_get_time();
@@ -981,6 +1027,7 @@ static void smoke_check(void)
     }
 }
 
+/* 采样驱动测试数据并检查运动与稳定性。 */
 static void drive_motion_check(void)
 {
     const double now = wb_robot_get_time();
@@ -1032,7 +1079,7 @@ static void drive_motion_check(void)
     min_up = fmin(min_up, orientation[8]);
     max_tracking_error = fmax(max_tracking_error, max_leg_tracking_error_deg());
     const bool climb = drive_check->input.gait_key == '3';
-    const unsigned contacts = climb ? climb_contact_mask : grounded_wheels();
+    const unsigned contacts = climb ? climb_contact_mask : grounded_wheels(true);
     contact_mask |= contacts;
     airborne_frames = contacts ? 0 : airborne_frames + 1;
     if (airborne_frames > max_airborne_frames)
@@ -1121,6 +1168,41 @@ static void drive_motion_check(void)
     wb_supervisor_simulation_quit(passed ? EXIT_SUCCESS : EXIT_FAILURE);
 }
 
+static const char *yaw_case;
+/* 记录偏航测试的姿态和横向位移。 */
+static void yaw_sample(void)
+{
+    static FILE *trace;
+    static bool done;
+    static double x0, y0, h0, prev, unwrapped;
+    const double t = wb_robot_get_time();
+    if (done || t < WEBOTS_DRIVE_START_S - 1e-8) return;
+    const double *r = wb_supervisor_node_get_orientation(support_robot);
+    const double *p = wb_supervisor_node_get_position(support_robot);
+    const double h = atan2(r[3], r[0]);
+    if (!trace) {
+        char path[64];
+        snprintf(path, sizeof path, "hal_yaw_%s.csv", yaw_case);
+        trace = fopen(path, "w");
+        if (!trace) device_error("Cannot open trace", path);
+        fprintf(trace, "time_s,yaw_deg,lateral_m,valid,body_yaw_rad,yaw_correction,cmd_vel_y,submode,upright\n");
+        x0 = p[0]; y0 = p[1]; prev = h0 = h;
+    }
+    const double dh = h - prev;
+    unwrapped += atan2(sin(dh), cos(dh));
+    prev = h;
+    double lat = -(p[0]-x0)*sin(h0) + (p[1]-y0)*cos(h0);
+    bool valid = g_robot_state.mode == ROBOT_MODE_QUADRUPED && !nonfinite_output && r[8] >= 0.90 &&
+        g_robot_state.quad_sub_mode == (yaw_case[0]=='c' ? QUAD_MODE_CRAWL : QUAD_MODE_TROT);
+    fprintf(trace, "%.3f,%.8f,%.8f,%d,%.8f,%.8f,%.8f,%d,%.8f\n", t, unwrapped*180.0/3.141592653589793, lat, valid,
+            g_robot_state.body_yaw, body_get_yaw_correction(), g_robot_state.cmd_vel_y, g_robot_state.quad_sub_mode, r[8]);
+    if (t >= 8.30 - 1e-8) {
+        fclose(trace); done = true;
+        wb_supervisor_simulation_quit(EXIT_SUCCESS);
+    }
+}
+
+/* 检查横向运动距离与姿态稳定性。 */
 static void lateral_check(void)
 {
     const double now = wb_robot_get_time();
@@ -1167,6 +1249,7 @@ static void lateral_check(void)
     wb_supervisor_simulation_quit(passed ? EXIT_SUCCESS : EXIT_FAILURE);
 }
 
+/* 采样并验证跳跃、落地与恢复过程。 */
 static void jump_check(void)
 {
     const double now = wb_robot_get_time();
@@ -1258,7 +1341,7 @@ static void jump_check(void)
             crouch_drop = start_height - height;
             crouch_travel = hypot(dx, dy);
             if (now - g_jump_ctrl.phase_start_time >= JUMP_CROUCH_DUR - 0.1)
-                crouch_support |= grounded_wheels();
+                crouch_support |= grounded_wheels(false);
             knee_rear = INFINITY;
             knee_up = INFINITY;
             for (int leg = 0; leg < LEG_COUNT; ++leg)
@@ -1370,6 +1453,106 @@ static void jump_check(void)
     wb_supervisor_simulation_quit(passed ? EXIT_SUCCESS : EXIT_FAILURE);
 }
 
+/* 执行跌倒扰动与保护策略测试并记录指标。 */
+static void fall_test_step(void)
+{
+    static double disturbed_at = -1.0, triggered_at = -1.0, impact_at = -1.0;
+    static double previous_velocity[6], previous_position[3];
+    static double previous_joint[LEG_COUNT][AXIS_COUNT];
+    static double impact_vz, impact_omega, peak_joint_rate, damping_work, peak_joint_torque;
+    const double now = wb_robot_get_time();
+    if (now < 2.0)
+        return;
+    const bool damped = strcmp(fall_policy, "damped") == 0;
+    const bool front = strcmp(fall_direction, "front") == 0;
+    const double *orientation = wb_supervisor_node_get_orientation(support_robot);
+    const double *position = wb_supervisor_node_get_position(support_robot);
+    const double *velocity = wb_supervisor_node_get_velocity(support_robot);
+    if (disturbed_at < 0.0)
+    {
+        /* Release both policies from the same tilted pose, heading and height. */
+        const double yaw_half = 0.5 * atan2(orientation[3], orientation[0]);
+        const double tilt_half = 0.3490658504;
+        const double c = cos(yaw_half), s = sin(yaw_half);
+        const double a = sin(tilt_half), b = cos(tilt_half);
+        const double qw = c * b;
+        const double qx = (front ? -s : c) * a;
+        const double qy = (front ? c : s) * a;
+        const double qz = s * b;
+        const double norm = hypot(hypot(qx, qy), qz);
+        const double rotation[] = {qx / norm, qy / norm, qz / norm, 2.0 * atan2(norm, qw)};
+        const double translation[] = {position[0], position[1], 0.30};
+        wb_supervisor_field_set_sf_vec3f(wb_supervisor_node_get_field(support_robot, "translation"), translation);
+        wb_supervisor_field_set_sf_rotation(wb_supervisor_node_get_field(support_robot, "rotation"), rotation);
+        wb_supervisor_node_reset_physics(support_robot);
+        disturbed_at = now;
+        return;
+    }
+    if (triggered_at < 0.0 && orientation[8] <= 0.8660254038)
+    {
+        triggered_at = now;
+        fall_override = true;
+    }
+
+    int count = 0;
+    const WbContactPoint *points = wb_supervisor_node_get_contact_points(support_robot, false, &count);
+    if (impact_at < 0.0 && now > disturbed_at && points && count > 0)
+    {
+        impact_at = now;
+        for (int i = 0; i < count; ++i)
+        {
+            const double rx = points[i].point[0] - previous_position[0];
+            const double ry = points[i].point[1] - previous_position[1];
+            const double vz = previous_velocity[2] + previous_velocity[3] * ry - previous_velocity[4] * rx;
+            impact_vz = fmax(impact_vz, -vz);
+        }
+        impact_omega = hypot(hypot(previous_velocity[3], previous_velocity[4]), previous_velocity[5]);
+    }
+    memcpy(previous_velocity, velocity, sizeof previous_velocity);
+    memcpy(previous_position, position, sizeof previous_position);
+
+    const double dt = TIME_STEP * 0.001;
+    for (int leg = 0; leg < LEG_COUNT; ++leg)
+    {
+        for (int axis = 0; axis < AXIS_COUNT; ++axis)
+        {
+            const WbDeviceTag motor = joints[leg][axis];
+            const double angle = wb_position_sensor_get_value(joint_sensors[leg][axis]);
+            const double rate = now - disturbed_at <= dt + 1e-8 ? 0.0 :
+                                (angle - previous_joint[leg][axis]) / dt;
+            previous_joint[leg][axis] = angle;
+            if (triggered_at < 0.0)
+                continue;
+            const double torque = damped ? fmax(-0.25, fmin(0.25, -0.04 * rate)) : 0.0;
+            wb_motor_set_available_torque(motor, damped ? 0.25 : 0.0);
+            wb_motor_set_torque(motor, torque);
+            peak_joint_rate = fmax(peak_joint_rate, fabs(rate));
+            peak_joint_torque = fmax(peak_joint_torque, fabs(torque));
+            damping_work -= torque * rate * dt;
+        }
+        if (triggered_at >= 0.0)
+        {
+            wb_motor_set_available_torque(wheels[leg], 0.0);
+            wb_motor_set_torque(wheels[leg], 0.0);
+        }
+    }
+    if (now - disturbed_at < 1.5)
+        return;
+    const bool valid = triggered_at >= 0.0 && impact_at > triggered_at;
+    char name[80];
+    snprintf(name, sizeof name, "hal_fall_%s_%s.csv", fall_direction, fall_policy);
+    FILE *result = fopen(name, "w");
+    if (result)
+    {
+        fputs("valid,trigger_ms,body_contact_ms,body_contact_down_m_s,body_angular_rad_s,peak_joint_rad_s,peak_cmd_nm,damping_work_j\n", result);
+        fprintf(result, "%d,%.0f,%.0f,%.4f,%.4f,%.4f,%.4f,%.4f\n", valid,
+                (triggered_at - disturbed_at) * 1000.0, (impact_at - disturbed_at) * 1000.0,
+                impact_vz, impact_omega, peak_joint_rate, peak_joint_torque, damping_work);
+        fclose(result);
+    }
+    wb_supervisor_simulation_quit(valid && result ? EXIT_SUCCESS : EXIT_FAILURE);
+}
+
 uint32_t osKernelGetTickFreq(void)
 {
     return TICK_HZ;
@@ -1398,9 +1581,14 @@ osStatus_t osDelayUntil(uint32_t deadline)
             lateral_check();
         if (scenario == WEBOTS_JUMP)
             jump_check();
+        if (scenario == WEBOTS_YAW)
+            yaw_sample();
         if (scenario == WEBOTS_DRIVE)
             drive_motion_check();
-        update_motor_limits();
+        if (scenario == WEBOTS_FALL)
+            fall_test_step();
+        if (!fall_override)
+            update_motor_limits();
         update_linkage_visuals();
         if (wb_robot_step(TIME_STEP) == -1)
             osThreadExit();
@@ -1425,6 +1613,18 @@ int main(int argc, char **argv)
         scenario = WEBOTS_LATERAL_RIGHT;
     if (argc > 1 && strcmp(argv[1], "--jump-test") == 0)
         scenario = WEBOTS_JUMP;
+    if (argc > 1 && strcmp(argv[1], "--yaw-test") == 0) {
+        const char *cases[] = {"normal-left", "normal-right", "climb-left", "climb-right"};
+        for (int i = 0; argc == 3 && i < 4; ++i) {
+            if (!strcmp(argv[2], cases[i])) {
+                yaw_case = cases[i];
+                virtual_sbus_set_drive_input((WebotsDriveInput){i < 2 ? '1' : '3', i % 2 ? 'D' : 'A', false});
+                break;
+            }
+        }
+        if (!yaw_case) device_error("Unknown yaw test", argc == 3 ? argv[2] : "(missing)");
+        scenario = WEBOTS_YAW;
+    }
     if (argc > 1 && strcmp(argv[1], "--drive-test") == 0)
     {
         for (unsigned i = 0; argc > 2 && i < sizeof drive_checks / sizeof drive_checks[0]; ++i)
@@ -1434,6 +1634,19 @@ int main(int argc, char **argv)
             device_error("Unknown drive test", argc > 2 ? argv[2] : "(missing name)");
         scenario = WEBOTS_DRIVE;
         virtual_sbus_set_drive_input(drive_check->input);
+    }
+    if (argc > 1 && strcmp(argv[1], "--fall-test") == 0)
+    {
+        if (argc != 4 || (strcmp(argv[2], "damped") && strcmp(argv[2], "zero")) ||
+            (strcmp(argv[3], "side") && strcmp(argv[3], "front")))
+        {
+            fprintf(stderr, "Usage: --fall-test {damped|zero} {side|front}\n");
+            wb_robot_cleanup();
+            return EXIT_FAILURE;
+        }
+        fall_policy = argv[2];
+        fall_direction = argv[3];
+        scenario = WEBOTS_FALL;
     }
     if ((scenario != WEBOTS_MANUAL || model_test) && !wb_robot_get_supervisor())
     {

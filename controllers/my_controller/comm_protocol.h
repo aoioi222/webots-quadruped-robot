@@ -157,3 +157,4 @@ int comm_uplink_unpack(const uint8_t buf[COMM_FRAME_SIZE],
                        uint8_t *seq_num_out);
 
 #endif /* COMM_PROTOCOL_H */
+

@@ -103,6 +103,7 @@ void gait_controller_update(double abs_time)
     }
 }
 
+/* 按腿编号映射电机与关节角方向 */
 static void leg_direction_remap(int leg_idx, LegJointAngles_t *angles)
 {
     // 按需启用：适配Webots电机安装方向与IK输出的符号差

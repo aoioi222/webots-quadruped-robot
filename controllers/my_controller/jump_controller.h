@@ -25,9 +25,38 @@ typedef struct {
 // 全局跳跃控制器
 extern JumpController_t g_jump_ctrl;
 
+/**
+ * @name: jump_controller_init
+ * @brief: 初始化跳跃控制器
+ * @param: jc：跳跃控制器
+ * @return: 无
+ * @note: 输出关节角初始化为站立姿态。
+ */
 void jump_controller_init(JumpController_t *jc);
+/**
+ * @name: jump_controller_trigger
+ * @brief: 触发跳跃动作
+ * @param: jc：跳跃控制器；current_time：当前时间
+ * @return: 无
+ * @note: 跳跃进行中时忽略重复触发。
+ */
 void jump_controller_trigger(JumpController_t *jc, double current_time);
+/**
+ * @name: jump_controller_update
+ * @brief: 更新跳跃阶段和目标关节角
+ * @param: jc：跳跃控制器；current_time：当前时间
+ * @return: 无
+ * @note: 每次调用至多切换一个阶段。
+ */
 void jump_controller_update(JumpController_t *jc, double current_time);
+/**
+ * @name: jump_controller_is_active
+ * @brief: 查询跳跃是否活动
+ * @param: jc：跳跃控制器
+ * @return: 非零表示跳跃活动
+ * @note: 无
+ */
 uint8_t jump_controller_is_active(const JumpController_t *jc);
 
 #endif
+

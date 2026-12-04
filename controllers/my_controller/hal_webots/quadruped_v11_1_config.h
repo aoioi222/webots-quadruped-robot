@@ -97,7 +97,7 @@
 /* 保留轮胎离地余量，减少对角步态摆动时的蹭地。 */
 #undef TROT_STEP_HEIGHT
 #undef TROT_MAX_STEP_X
-#define TROT_STEP_HEIGHT 0.028f
+#define TROT_STEP_HEIGHT 0.046f
 #define TROT_MAX_STEP_X 0.060f
 
 /* 仿真沿用已验证的跳跃关键帧与时间。 */

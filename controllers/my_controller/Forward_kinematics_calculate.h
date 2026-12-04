@@ -33,14 +33,15 @@ typedef float Matrix4x4[4][4];
 
 
 /**
- * @brief 单腿正运动学几何解算（纯计算，无内部状态）
- * @param[in] leg_id 腿编号（LEG_R_F/LEG_L_F/LEG_R_B/LEG_L_B）
- * @param[in] joint_angles ：该腿的关节角度结构体（单位：度）
- * @param[out] out_foot_pos：指向该腿足端位置的指针（解算层仅修改该指针指向的内容，单位：米）
- * @return FK_Status_t 解算状态枚举：
+ * @name: leg_forward_kinematics_matrix
+ * @brief: 根据关节角求取单腿足端位置
+ * @param: leg_id：腿编号；joint_angles：关节角度，单位度；out_foot_pos：机体坐标系位置输出，单位 m
+ * @return: 正运动学状态码
+ * @note: 空输出指针、腿编号无效或关节超限时返回错误
  */
 FK_Status_t leg_forward_kinematics_matrix(Leg_ID_t leg_id, LegJointAngles_t joint_angles,
                                           FootPosition_t *out_foot_pos);
 
 
 #endif // FORWARD_KINEMATICS_CALCULATE_H
+

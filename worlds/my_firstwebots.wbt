@@ -6,7 +6,6 @@ EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/project
 EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/Parquetry.proto"
 EXTERNPROTO "../protos/QuadrupedV11_1.proto"
 EXTERNPROTO "../protos/BrickBarkPit.proto"
-EXTERNPROTO "../protos/BallField.proto"
 
 WorldInfo {
   basicTimeStep 5
@@ -32,8 +31,8 @@ WorldInfo {
   ]
 }
 Viewpoint {
-  orientation 0.13687663486776455 0.14335959829996864 -0.9801595851709805 1.5445631122984893
-  position 0.37808028078971573 1.2364440437204796 0.643668926136148
+  orientation 0.0847173308219158 0.751423605499537 -0.6543588762724061 0.34123873359404444
+  position -1.4389732173798808 0.12757929313040373 0.6088801227389083
 }
 TexturedBackground {
 }
@@ -855,9 +854,6 @@ QuadrupedV11_1 {
 DEF BRICK_BARK_PIT BrickBarkPit {
   translation -0.12001 1 0
   openEntrance TRUE
-}
-DEF BALL_FIELD BallField {
-  translation -5.55 3.3 0
 }
 Solid {
   translation -0.669998 -0.000243244 0.100593

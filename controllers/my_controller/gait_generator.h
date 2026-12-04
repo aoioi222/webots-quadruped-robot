@@ -70,6 +70,13 @@ typedef struct
  * @return 无
  * @note   初始化默认使用对角小跑(TROT)参数，清空上下文
  */
+/**
+ * @name gait_gen_init
+ * @brief 初始化步态发生器
+ * @param gen 步态发生器指针
+ * @return 无
+ * @note 清空上下文并使用小跑默认配置
+ */
 void gait_gen_init(GaitGenerator_t *gen);
 
 /**
@@ -78,6 +85,14 @@ void gait_gen_init(GaitGenerator_t *gen);
  * @param  robot 机器人全局状态（包含仿真时间、机身高度、速度指令）
  * @return 无
  * @note   计算全局相位→根据速度计算步长→按步态类型分配相位→输出各腿目标
+ */
+/**
+ * @name gait_gen_update
+ * @brief 更新各腿步态目标
+ * @param gen 步态发生器指针
+ * @param robot 机器人状态指针
+ * @return 无
+ * @note 根据时间和速度指令计算相位和足端目标
  */
 void gait_gen_update(GaitGenerator_t *gen, const RobotGlobalState_t *robot);
 
@@ -88,8 +103,25 @@ void gait_gen_update(GaitGenerator_t *gen, const RobotGlobalState_t *robot);
  * @param  out     输出单腿步态目标
  * @return 无
  */
+/**
+ * @name gait_gen_get_leg_target
+ * @brief 获取单腿步态目标
+ * @param gen 步态发生器指针
+ * @param leg_id 腿编号
+ * @param out 输出目标指针
+ * @return 无
+ * @note 输出指针为空或腿编号超出上界时直接返回
+ */
 void gait_gen_get_leg_target(GaitGenerator_t *gen, Leg_ID_t leg_id, LegGaitOutput_t *out);
 
+/**
+ * @name gait_gen_get_single_phase
+ * @brief 计算单腿步态相位
+ * @param gen 步态发生器指针
+ * @param leg_id 腿编号
+ * @return 归一化相位，参数无效时返回 0
+ * @note 按当前步态相位偏移计算
+ */
 float gait_gen_get_single_phase(GaitGenerator_t *gen, int leg_id);
 
 // 各步态默认配置（定义在 gait_generator.c，供运行时步态切换使用）
@@ -98,6 +130,15 @@ extern const GaitGenConfig_t WALK_CONFIG;
 extern const GaitGenConfig_t PRONK_CONFIG;
 
 // 运行时切换步态类型（更新 gait_type 和 config）
+/**
+ * @name gait_gen_switch_gait
+ * @brief 切换步态发生器类型
+ * @param gen 步态发生器指针
+ * @param new_type 目标步态类型
+ * @return 无
+ * @note 已配置默认参数的步态会同步更新配置
+ */
 void gait_gen_switch_gait(GaitGenerator_t *gen, GaitType_t new_type);
 
 #endif
+

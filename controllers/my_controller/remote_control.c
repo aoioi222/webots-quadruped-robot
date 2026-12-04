@@ -1,7 +1,10 @@
 #include "remote_control.h"
 
+/* 保存当前遥控命令。 */
 static RemoteCommand_t g_rc_command;
+/* 保存上一帧按键。 */
 static int g_last_key = -1;
+/* 保存速度缩放因子。 */
 static float g_speed_scale = 1.0f; // 速度缩放因子，上键增大，下键减小
 
 void remote_control_init(void)

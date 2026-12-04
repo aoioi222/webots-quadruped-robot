@@ -290,6 +290,7 @@ void leg_state_machine_reset(LegStateMachine_t *sm)
 }
 
 // ����λ�����Բ�ֵ
+/* 插值支撑相足端位置并叠加高度补偿 */
 static void foot_lerp(const FootPosition_t *a, const FootPosition_t *b, float t, FootPosition_t *out)
 {
     out->foot_pos_x_m = a->foot_pos_x_m + t * (b->foot_pos_x_m - a->foot_pos_x_m);
@@ -298,6 +299,7 @@ static void foot_lerp(const FootPosition_t *a, const FootPosition_t *b, float t,
 }
 
 // ======================== HOLD ========================
+/* 进入 hold 状态时初始化状态数据 */
 static void leg_state_on_enter_hold(LegStateMachine_t *sm)
 {
     LOG_STATE(sm, "ENTER", "hold");
@@ -309,18 +311,21 @@ static void leg_state_on_enter_hold(LegStateMachine_t *sm)
     snprintf(sm->last_error_msg, sizeof(sm->last_error_msg), "HOLD");
 }
 
+/* 执行 hold 状态的周期处理 */
 static void leg_state_on_run_hold(LegStateMachine_t *sm, double dt_s)
 {
     // ========== ���ֵ�ǰ�ؽڽǶ�������λ�ò��䣬�ž�����Ư�� ==========
     // �����κμ��㣬ά����һ״̬������ֵ����֤�����г�����
 }
 
+/* 处理退出 hold 状态 */
 static void leg_state_on_exit_hold(LegStateMachine_t *sm)
 {
     LOG_STATE(sm, "EXIT", "hold");
 }
 
 // ======================== STANCE ========================
+/* 进入 stance 状态时初始化状态数据 */
 static void leg_state_on_enter_stance(LegStateMachine_t *sm)
 {
     LOG_STATE(sm, "ENTER", "stance");
@@ -335,6 +340,7 @@ static void leg_state_on_enter_stance(LegStateMachine_t *sm)
              sm->stance_end_pos.foot_pos_x_m, sm->stance_end_pos.foot_pos_y_m, sm->stance_end_pos.foot_pos_z_m);
 }
 
+/* 执行 stance 状态的周期处理 */
 static void leg_state_on_run_stance(LegStateMachine_t *sm, double dt_s)
 {
     float phase = (float)fmin(sm->phase, 1.0f);
@@ -376,6 +382,7 @@ static void leg_state_on_run_stance(LegStateMachine_t *sm, double dt_s)
         sm->is_trajectory_finished = 1;
 }
 
+/* 处理退出 stance 状态 */
 static void leg_state_on_exit_stance(LegStateMachine_t *sm)
 {
     // �Ƴ�ԭ�е�swing_start_pos��ֵ��ͳһ��leg_state_switch����
@@ -384,6 +391,7 @@ static void leg_state_on_exit_stance(LegStateMachine_t *sm)
 }
 
 // ======================== SWING ========================
+/* 进入 swing 状态时初始化状态数据 */
 static void leg_state_on_enter_swing(LegStateMachine_t *sm)
 {
     LOG_STATE(sm, "ENTER", "swing");
@@ -414,6 +422,7 @@ static void leg_state_on_enter_swing(LegStateMachine_t *sm)
              sm->swing_end_pos.foot_pos_x_m, sm->swing_end_pos.foot_pos_y_m);
 }
 
+/* 执行 swing 状态的周期处理 */
 static void leg_state_on_run_swing(LegStateMachine_t *sm, double dt_s)
 {
     float t = (float)(sm->phase * sm->state_duration_s);
@@ -451,6 +460,7 @@ static void leg_state_on_run_swing(LegStateMachine_t *sm, double dt_s)
     }
 }
 
+/* 处理退出 swing 状态 */
 static void leg_state_on_exit_swing(LegStateMachine_t *sm)
 {
     sm->traj_ctx.is_trajectory_running = 0;
@@ -458,6 +468,7 @@ static void leg_state_on_exit_swing(LegStateMachine_t *sm)
 }
 
 // ======================== ERROR ========================
+/* 进入 error 状态时初始化状态数据 */
 static void leg_state_on_enter_error(LegStateMachine_t *sm)
 {
     LOG_STATE(sm, "FAULT", "ERROR state");
@@ -467,11 +478,13 @@ static void leg_state_on_enter_error(LegStateMachine_t *sm)
     snprintf(sm->last_error_msg, sizeof(sm->last_error_msg), "ERROR");
 }
 
+/* 执行 error 状态的周期处理 */
 static void leg_state_on_run_error(LegStateMachine_t *sm, double dt_s)
 {
     // ����״̬����������Ч�Ƕȣ������κθ��£���ֹ��������
 }
 
+/* 处理退出 error 状态 */
 static void leg_state_on_exit_error(LegStateMachine_t *sm)
 {
     LOG_STATE(sm, "RESET", "exit error");
@@ -480,6 +493,7 @@ static void leg_state_on_exit_error(LegStateMachine_t *sm)
 }
 
 // ======================== WHEEL ========================
+/* 进入 wheel 状态时初始化状态数据 */
 static void leg_state_on_enter_wheel(LegStateMachine_t *sm)
 {
     LOG_STATE(sm, "ENTER", "wheel");
@@ -504,16 +518,19 @@ static void leg_state_on_enter_wheel(LegStateMachine_t *sm)
     snprintf(sm->last_error_msg, sizeof(sm->last_error_msg), "WHEEL");
 }
 
+/* 执行 wheel 状态的周期处理 */
 static void leg_state_on_run_wheel(LegStateMachine_t *sm, double dt_s)
 {
 }
 
+/* 处理退出 wheel 状态 */
 static void leg_state_on_exit_wheel(LegStateMachine_t *sm)
 {
     LOG_STATE(sm, "EXIT", "wheel");
 }
 
 // ======================== FOLD ========================
+/* 进入 fold 状态时初始化状态数据 */
 static void leg_state_on_enter_fold(LegStateMachine_t *sm)
 {
     LOG_STATE(sm, "ENTER", "fold");
@@ -537,16 +554,19 @@ static void leg_state_on_enter_fold(LegStateMachine_t *sm)
     snprintf(sm->last_error_msg, sizeof(sm->last_error_msg), "FOLD");
 }
 
+/* 执行 fold 状态的周期处理 */
 static void leg_state_on_run_fold(LegStateMachine_t *sm, double dt_s)
 {
 }
 
+/* 处理退出 fold 状态 */
 static void leg_state_on_exit_fold(LegStateMachine_t *sm)
 {
     LOG_STATE(sm, "EXIT", "fold");
 }
 
 // ======================== UNFOLD ========================
+/* 进入 unfold 状态时初始化状态数据 */
 static void leg_state_on_enter_unfold(LegStateMachine_t *sm)
 {
     LOG_STATE(sm, "ENTER", "unfold");
@@ -554,6 +574,7 @@ static void leg_state_on_enter_unfold(LegStateMachine_t *sm)
     snprintf(sm->last_error_msg, sizeof(sm->last_error_msg), "UNFOLD");
 }
 
+/* 执行 unfold 状态的周期处理 */
 static void leg_state_on_run_unfold(LegStateMachine_t *sm, double dt_s)
 {
     sm->phase += dt_s / 1.0f;
@@ -572,6 +593,7 @@ static void leg_state_on_run_unfold(LegStateMachine_t *sm, double dt_s)
     }
 }
 
+/* 处理退出 unfold 状态 */
 static void leg_state_on_exit_unfold(LegStateMachine_t *sm)
 {
     LOG_STATE(sm, "EXIT", "unfold");

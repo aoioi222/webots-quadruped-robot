@@ -76,6 +76,15 @@ typedef struct
  * @param  config   轨迹配置参数（周期、抬升高度）
  * @retval 0=初始化成功，-1=参数非法/初始化失败
  */
+/**
+ * @name bezier_traj_controller_init
+ * @brief 初始化单腿轨迹控制器
+ * @param ctx 轨迹上下文指针
+ * @param leg_id 腿编号
+ * @param config 轨迹配置
+ * @return 成功返回 0，参数非法返回 -1
+ * @note 周期必须大于时间容差
+ */
 int bezier_traj_controller_init(LegTrajContext_t *ctx, Leg_ID_t leg_id, BezierTrajConfig_t config);
 
 /**
@@ -84,6 +93,15 @@ int bezier_traj_controller_init(LegTrajContext_t *ctx, Leg_ID_t leg_id, BezierTr
  * @param  start_pos  摆动起点足端位置（机体坐标系）
  * @param  end_pos    摆动终点足端位置（机体坐标系）
  * @retval 无
+ */
+/**
+ * @name generate_leg_bezier_traj
+ * @brief 生成单腿贝塞尔摆动轨迹
+ * @param ctx 轨迹上下文指针
+ * @param start_pos 足端起点
+ * @param end_pos 足端终点
+ * @return 无
+ * @note 将离散轨迹点保存在上下文中
  */
 void generate_leg_bezier_traj(LegTrajContext_t *ctx, FootPosition_t start_pos, FootPosition_t end_pos);
 
@@ -96,6 +114,17 @@ void generate_leg_bezier_traj(LegTrajContext_t *ctx, FootPosition_t start_pos, F
  * @param  joint_acc     输出参数：目标关节角加速度（当前固定为0）
  * @retval TrajStatus_t  轨迹运行状态
  */
+/**
+ * @name get_leg_joint_cmd
+ * @brief 获取轨迹关节指令
+ * @param ctx 轨迹上下文指针
+ * @param current_time 自摆动开始经过的时间，单位秒
+ * @param joint_angles 关节角输出
+ * @param joint_vel 关节角速度输出数组
+ * @param joint_acc 关节角加速度输出数组
+ * @return 轨迹运行状态
+ * @note 逆解失败时使用上一次关节角
+ */
 TrajStatus_t get_leg_joint_cmd(LegTrajContext_t *ctx, float current_time,
                                LegJointAngles_t *joint_angles, float joint_vel[3], float joint_acc[3]);
 
@@ -104,6 +133,14 @@ TrajStatus_t get_leg_joint_cmd(LegTrajContext_t *ctx, float current_time,
  * @param  ctx  轨迹控制器上下文指针
  * @retval 无
  */
+/**
+ * @name bezier_traj_controller_deinit
+ * @brief 清除轨迹控制器上下文
+ * @param ctx 轨迹上下文指针
+ * @return 无
+ * @note 指针为空时直接返回
+ */
 void bezier_traj_controller_deinit(LegTrajContext_t *ctx);
 
 #endif // BEZIER_FOOT_TRA_H
+

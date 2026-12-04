@@ -47,15 +47,14 @@ typedef enum
 /************************ ����ӿں������� ************************/
 
 /**
- * @brief  �������˶�ѧ�����㺯��
- * @param  leg_id         �ȱ�ţ�LEG_R_F/LEG_L_F/LEG_R_B/LEG_L_B
- * @param  body_foot_pos  ���룺��������ϵ�µ����Ŀ�����꣬��λ m
- * @param  out_joint_angles ���������õ���3�ؽڽǶȣ���λ �㣬��������Ч��־λ
- * @retval IK_Status_t    ������״̬��
- * @note   �����㺯�������ڲ���̬���棬��������ʷ����
- *         ���ν���Joint1->Joint3->Joint2������λ����빤���ռ��ж�
+ * @name: foot_ik_solve_all
+ * @brief: 根据足端位置求取单腿关节角
+ * @param: leg_id：腿编号；body_foot_pos：机体坐标系目标位置，单位 m；out_joint_angles：输出关节角，单位度
+ * @return: 逆运动学状态码
+ * @note: 成功时设置有效标记；部分超限分支会输出限幅值
  */
 IK_Status_t foot_ik_solve_all(Leg_ID_t leg_id, const FootPosition_t *body_foot_pos,
                               LegJointAngles_t *out_joint_angles);
 
 #endif // INVERSE_KINEMATICS_CALCULATE_H
+

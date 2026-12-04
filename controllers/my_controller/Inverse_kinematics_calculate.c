@@ -4,11 +4,7 @@
  * 单腿逆运动学解算实现
  ******************************************************************************************/
 
-/*
- * @brief 弧度归一化，最终映射至 [-π/2, π/2] 区间
- * @param rad 输入弧度值
- * @return 归一化后的弧度值
- */
+/* 将弧度折叠到 [-π/2, π/2] 区间。 */
 static float rad_normalize(float rad)
 {
     // 第一步：将弧度归一化到 [-π, π] 主值区间
@@ -33,9 +29,7 @@ static float rad_normalize(float rad)
     return rad;
 }
 
-/**
- * @brief float型数值限幅函数，将值约束在[min, max]范围内
- */
+/* 将单精度数值限制在指定范围。 */
 static inline float float_clamp(float val, float min, float max)
 {
     if (val < min)
@@ -45,7 +39,7 @@ static inline float float_clamp(float val, float min, float max)
     return val;
 }
 
-// double型数值限幅函数，将val约束在 [min, max] 范围内
+/* 将双精度数值限制在指定范围。 */
 static inline double double_clamp(double val, double min, double max)
 {
     if (val < min)
@@ -84,9 +78,7 @@ static inline double double_clamp(double val, double min, double max)
 //         return angle;
 // }
 
-/**
- * @brief 根据腿ID获取髋关节相对于机体中心的偏移量
- */
+/* 根据腿编号获取髋关节相对于机体中心的偏移量。 */
 static void get_hip_offset(Leg_ID_t leg_id, float *offset_x, float *offset_y, float *offset_z)
 {
     if (IS_NULL_PTR(offset_x) || IS_NULL_PTR(offset_y) || IS_NULL_PTR(offset_z))

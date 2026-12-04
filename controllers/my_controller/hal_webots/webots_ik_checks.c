@@ -3,6 +3,7 @@
 #include "Inverse_kinematics_calculate.h"
 #include "gait_point_kinematics.h"
 
+/* 验证髋关节投影逆解。 */
 static bool check_projection(void)
 {
     const float roll_deg = 0.75f * JOINT1_MAX;
@@ -20,6 +21,7 @@ static bool check_projection(void)
            fabsf(q.joint3_deg + 90.0f) < 0.01f;
 }
 
+/* 验证四腿轮心正逆运动学往返精度。 */
 static bool check_round_trip(void)
 {
     const float rolls[] = {-30.0f, -15.0f, 0.0f, 15.0f, 30.0f};
@@ -52,12 +54,14 @@ static bool check_round_trip(void)
     return true;
 }
 
+/* 计算两个足端位置的欧氏距离。 */
 static float point_distance(FootPosition_t a, FootPosition_t b)
 {
     return hypotf(a.foot_pos_x_m - b.foot_pos_x_m,
                   hypotf(a.foot_pos_y_m - b.foot_pos_y_m, a.foot_pos_z_m - b.foot_pos_z_m));
 }
 
+/* 验证轮地接触点在不同姿态和地面法向下的投影。 */
 static bool check_contact_projection(void)
 {
     const GroundNormal_t level = {.z = 1.0f};
@@ -92,6 +96,7 @@ static bool check_contact_projection(void)
     return point_distance(contact, rolled_expected) <= 1e-6f;
 }
 
+/* 验证多种姿态和地面法向下接触点正逆解往返精度。 */
 static bool check_contact_round_trip(void)
 {
     const float rolls[] = {-JOINT1_MAX, -6.0f, 0.0f, 6.0f, JOINT1_MAX};
@@ -119,6 +124,7 @@ static bool check_contact_round_trip(void)
     return true;
 }
 
+/* 验证接触点运动学的无效法向、工作空间及步态高度。 */
 static bool check_contact_limits(void)
 {
     const GroundNormal_t level = {.z = 1.0f};
@@ -142,6 +148,7 @@ static bool check_contact_limits(void)
     return fabsf(center.foot_pos_z_m + FOOT_OFFSET_Z) < 1e-6f;
 }
 
+/* 验证非有限值和不可达足端目标的错误处理。 */
 static bool check_invalid_targets(void)
 {
     FootPosition_t target = {NAN, LEG_R_F_START_POS_Y, LEG_R_F_START_POS_Z};
@@ -157,6 +164,7 @@ static bool check_invalid_targets(void)
     return foot_ik_solve_all(LEG_R_F, &target, &q) == IK_ERROR_WORKSPACE && !q.valid;
 }
 
+/* 验证膝关节逆解与角度限幅。 */
 static bool check_knee_limit(void)
 {
     const float limit = JOINT3_CONTROL_MAX;
@@ -176,6 +184,7 @@ static bool check_knee_limit(void)
     return right.joint3_deg == -limit && left.joint3_deg == limit;
 }
 
+/* 验证摆动抬脚高度和落地端点速度。 */
 static bool check_swing_height_and_landing(void)
 {
     const BezierTrajConfig_t configs[] = {
@@ -208,6 +217,7 @@ static bool check_swing_height_and_landing(void)
     return true;
 }
 
+/* 验证摆动逆解失败时缓存关节角的有效性。 */
 static bool check_swing_cache(void)
 {
     const BezierTrajConfig_t config = {.cycle_time = 0.27f, .lift_height_m = TROT_STEP_HEIGHT};
@@ -232,6 +242,7 @@ static bool check_swing_cache(void)
            q.joint3_deg == held.joint3_deg && v[2] == 0.0f;
 }
 
+/* 验证摆动逆解失败时状态机保持姿态并恢复。 */
 static bool check_swing_hold(void)
 {
     LegStateMachine_t leg;
